@@ -18,6 +18,7 @@ class StudioOptionsSheet extends StatelessWidget {
     required this.onResetZoomTap,
     required this.onRenameTap,
     required this.onDraftsTap,
+    this.onPublishTap,
   });
 
   final EditorViewModel viewModel;
@@ -28,6 +29,7 @@ class StudioOptionsSheet extends StatelessWidget {
   final VoidCallback onResetZoomTap;
   final VoidCallback onRenameTap;
   final VoidCallback onDraftsTap;
+  final VoidCallback? onPublishTap;
 
   @override
   Widget build(BuildContext context) {
@@ -490,6 +492,18 @@ class StudioOptionsSheet extends StatelessWidget {
                         onDraftsTap();
                       },
                     ),
+                    if (onPublishTap != null) ...[
+                      const SizedBox(width: 8),
+                      _QuickOptionTile(
+                        icon: Icons.cloud_upload_outlined,
+                        label: 'Publish',
+                        isActive: true,
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          onPublishTap!();
+                        },
+                      ),
+                    ],
                   ],
                 ),
               ],

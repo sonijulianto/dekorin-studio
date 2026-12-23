@@ -1,7 +1,11 @@
+import 'package:dekorin_studio/data/repositories/auth_repository.dart';
 import 'package:dekorin_studio/data/repositories/project_repository.dart';
+import 'package:dekorin_studio/data/services/api_client.dart';
+import 'package:dekorin_studio/domain/models/app_user.dart';
 import 'package:dekorin_studio/domain/models/carousel_project.dart';
 import 'package:dekorin_studio/domain/models/studio_decor.dart';
 import 'package:dekorin_studio/main.dart';
+import 'package:dekorin_studio/ui/features/auth/view_models/auth_view_model.dart';
 import 'package:dekorin_studio/ui/features/editor/view_models/editor_view_model.dart';
 import 'package:dekorin_studio/ui/features/editor/views/editor_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,17 +31,34 @@ class _InMemoryProjectRepository extends ProjectRepository {
   }
 }
 
+class _FakeAuthRepository extends AuthRepository {
+  _FakeAuthRepository() : super(apiClient: ApiClient());
+
+  @override
+  Future<AppUser?> restoreSession() async => null;
+
+  @override
+  Future<void> logout() async {}
+}
+
 void main() {
   testWidgets(
     'Dekorin Studio shows Home Explore gallery and opens SCRL editor',
     (WidgetTester tester) async {
+      final authVm = AuthViewModel(authRepository: _FakeAuthRepository());
+      addTearDown(authVm.dispose);
+
       await tester.pumpWidget(
-        DekorinStudioApp(projectRepository: _InMemoryProjectRepository()),
+        DekorinStudioApp(
+          projectRepository: _InMemoryProjectRepository(),
+          authViewModel: authVm,
+        ),
       );
       await tester.pumpAndSettle();
 
       // Home & Explore screen
       expect(find.text('Dekorin Studio'), findsOneWidget);
+      expect(find.text('Masuk'), findsOneWidget);
       expect(find.text('Explore'), findsOneWidget);
       expect(find.text('Cozy Plaid Polaroid'), findsOneWidget);
       expect(find.text('Buat Baru'), findsOneWidget);

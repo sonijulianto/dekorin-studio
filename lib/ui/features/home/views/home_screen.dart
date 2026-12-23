@@ -1,20 +1,33 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/project_repository.dart';
+import '../../../../data/repositories/template_repository.dart';
 import '../../../../domain/models/canvas_aspect_ratio.dart';
 import '../../../../domain/models/carousel_project.dart';
 import '../../../../domain/models/carousel_template.dart';
+import '../../../../domain/models/community_template.dart';
 import '../../../core/studio_theme.dart';
+import '../../auth/view_models/auth_view_model.dart';
+import '../../auth/views/auth_sheet.dart';
+import '../../auth/views/profile_sheet.dart';
 import '../../editor/view_models/editor_view_model.dart';
 import '../../editor/views/editor_screen.dart';
 import '../../editor/widgets/background_pattern_painter.dart';
+import 'community_template_preview_screen.dart';
 import 'template_preview_screen.dart';
 
 /// SCRL-style Home & Explore Templates gallery hosting templates and saved drafts.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.projectRepository});
+  const HomeScreen({
+    super.key,
+    required this.projectRepository,
+    this.authViewModel,
+    this.templateRepository,
+  });
 
   final ProjectRepository projectRepository;
+  final AuthViewModel? authViewModel;
+  final TemplateRepository? templateRepository;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -33,10 +46,14 @@ class _HomeScreenState extends State<HomeScreen> {
     'Dark',
   ];
 
-  int _selectedTab = 0; // 0 = Explore, 1 = Drafts
+  int _selectedTab = 0; // 0 = Explore, 1 = Komunitas, 2 = Drafts
   String _selectedCategory = 'Semua';
+  String _communityPriceFilter = ''; // '' | 'free' | 'paid'
   List<CarouselProject> _drafts = const [];
+  List<CommunityTemplate> _communityTemplates = const [];
   bool _isLoadingDrafts = true;
+  bool _isLoadingCommunity = false;
+  String? _communityError;
 
   @override
   void initState() {
@@ -53,9 +70,62 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  Future<void> _loadCommunityTemplates() async {
+    final repo = widget.templateRepository;
+    if (repo == null) return;
+
+    setState(() {
+      _isLoadingCommunity = true;
+      _communityError = null;
+    });
+    try {
+      final list = await repo.listTemplates(
+        price: _communityPriceFilter.isEmpty ? null : _communityPriceFilter,
+      );
+      if (!mounted) return;
+      setState(() {
+        _communityTemplates = list;
+        _isLoadingCommunity = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _communityError =
+            'Belum terhubung ke server API. Jalankan dekorin_studio_api untuk melihat template komunitas.';
+        _isLoadingCommunity = false;
+      });
+    }
+  }
+
+  Future<void> _openCommunityTemplate(CommunityTemplate tpl) async {
+    final tplRepo = widget.templateRepository;
+    final authVm = widget.authViewModel;
+    if (tplRepo == null || authVm == null) return;
+
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CommunityTemplatePreviewScreen(
+          template: tpl,
+          templateRepository: tplRepo,
+          authViewModel: authVm,
+          onAcquired: (acquiredProject, photoCount) {
+            final newDraft = acquiredProject.copyWith(
+              id: 'draft-${DateTime.now().millisecondsSinceEpoch}',
+            );
+            _openEditorWithProject(
+              newDraft,
+              promptPhotoCount: photoCount > 0 ? photoCount : null,
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   Future<void> _openEditorWithProject(
     CarouselProject project, {
     CarouselTemplate? templateToApply,
+    int? promptPhotoCount,
   }) async {
     final viewModel = EditorViewModel(
       initialProject: project,
@@ -70,7 +140,9 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute<void>(
         builder: (_) => EditorScreen(
           viewModel: viewModel,
-          promptMultiPhotoLimit: templateToApply?.photoCount,
+          promptMultiPhotoLimit: promptPhotoCount ?? templateToApply?.photoCount,
+          authViewModel: widget.authViewModel,
+          templateRepository: widget.templateRepository,
         ),
       ),
     );
@@ -110,6 +182,19 @@ class _HomeScreenState extends State<HomeScreen> {
       backgroundColorValue: 0xFFF7F4EF,
     );
     await _openEditorWithProject(project);
+  }
+
+  void _openAuthOrProfile() {
+    final authVm = widget.authViewModel;
+    if (authVm == null) return;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => authVm.isLoggedIn
+          ? ProfileSheet(authViewModel: authVm)
+          : AuthSheet(authViewModel: authVm),
+    );
   }
 
   Future<void> _deleteDraft(String id) async {
@@ -159,27 +244,86 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                         const SizedBox(width: 11),
-                        const Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Dekorin Studio',
-                              style: TextStyle(
-                                fontSize: 19,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.4,
-                                color: StudioTheme.textPrimary,
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Dekorin Studio',
+                                style: TextStyle(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.4,
+                                  color: StudioTheme.textPrimary,
+                                ),
                               ),
-                            ),
-                            Text(
-                              'Seamless Carousel & Collage',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: StudioTheme.textSecondary,
+                              Text(
+                                'Seamless Carousel & Collage',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: StudioTheme.textSecondary,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
+                        if (widget.authViewModel != null)
+                          ListenableBuilder(
+                            listenable: widget.authViewModel!,
+                            builder: (context, _) {
+                              final user = widget.authViewModel!.user;
+                              return InkWell(
+                                onTap: _openAuthOrProfile,
+                                borderRadius: BorderRadius.circular(999),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 7,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: user != null
+                                        ? StudioTheme.accentSoft
+                                        : StudioTheme.panelBg,
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: user != null
+                                          ? StudioTheme.accent.withValues(
+                                              alpha: 0.5,
+                                            )
+                                          : StudioTheme.border,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        user != null
+                                            ? Icons.toll_rounded
+                                            : Icons.person_outline_rounded,
+                                        size: 16,
+                                        color: user != null
+                                            ? StudioTheme.accent
+                                            : StudioTheme.textPrimary,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        user != null
+                                            ? '${user.creditBalance}'
+                                            : 'Masuk',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: user != null
+                                              ? StudioTheme.accent
+                                              : StudioTheme.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
                       ],
                     ),
                   ),
@@ -203,9 +347,20 @@ class _HomeScreenState extends State<HomeScreen> {
                             onTap: () => setState(() => _selectedTab = 0),
                           ),
                           _TabPill(
-                            label: 'Draft Saya (${_drafts.length})',
+                            label: 'Komunitas',
                             isActive: _selectedTab == 1,
-                            onTap: () => setState(() => _selectedTab = 1),
+                            onTap: () {
+                              setState(() => _selectedTab = 1);
+                              if (_communityTemplates.isEmpty &&
+                                  !_isLoadingCommunity) {
+                                _loadCommunityTemplates();
+                              }
+                            },
+                          ),
+                          _TabPill(
+                            label: 'Draft (${_drafts.length})',
+                            isActive: _selectedTab == 2,
+                            onTap: () => setState(() => _selectedTab = 2),
                           ),
                         ],
                       ),
@@ -301,6 +456,157 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                     ),
                   ),
+                ] else if (_selectedTab == 1) ...[
+                  // Community Marketplace filter row
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      child: Row(
+                        children: [
+                          for (final item in const [
+                            ('', 'Semua'),
+                            ('free', 'Gratis'),
+                            ('paid', 'Berbayar'),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: InkWell(
+                                onTap: () {
+                                  setState(
+                                    () => _communityPriceFilter = item.$1,
+                                  );
+                                  _loadCommunityTemplates();
+                                },
+                                borderRadius: BorderRadius.circular(999),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 7,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _communityPriceFilter == item.$1
+                                        ? StudioTheme.textPrimary
+                                        : StudioTheme.panelBg,
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: _communityPriceFilter == item.$1
+                                          ? StudioTheme.textPrimary
+                                          : StudioTheme.border,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    item.$2,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: _communityPriceFilter == item.$1
+                                          ? const Color(0xFF121214)
+                                          : StudioTheme.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          const Spacer(),
+                          IconButton(
+                            onPressed: _loadCommunityTemplates,
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(
+                              Icons.refresh_rounded,
+                              size: 20,
+                              color: StudioTheme.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 12)),
+                  if (_isLoadingCommunity)
+                    const SliverFillRemaining(
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          color: StudioTheme.accent,
+                        ),
+                      ),
+                    )
+                  else if (_communityError != null)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(32, 0, 32, 80),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.cloud_off_rounded,
+                                size: 42,
+                                color: StudioTheme.textSecondary,
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                _communityError!,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: StudioTheme.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              OutlinedButton.icon(
+                                onPressed: _loadCommunityTemplates,
+                                icon: const Icon(
+                                  Icons.refresh_rounded,
+                                  size: 16,
+                                ),
+                                label: const Text('Coba Lagi'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )
+                  else if (_communityTemplates.isEmpty)
+                    const SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                        child: Padding(
+                          padding: EdgeInsets.only(bottom: 80),
+                          child: Text(
+                            'Belum ada template komunitas.\nJadilah kreator pertama!',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: StudioTheme.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 100),
+                      sliver: SliverGrid(
+                        delegate: SliverChildBuilderDelegate(
+                          (context, index) {
+                            final tpl = _communityTemplates[index];
+                            return _CommunityTemplateCard(
+                              template: tpl,
+                              onTap: () => _openCommunityTemplate(tpl),
+                            );
+                          },
+                          childCount: _communityTemplates.length,
+                        ),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 2,
+                              crossAxisSpacing: 12,
+                              mainAxisSpacing: 12,
+                              childAspectRatio: 0.78,
+                            ),
+                      ),
+                    ),
                 ] else ...[
                   // Drafts Tab
                   if (_isLoadingDrafts)
@@ -697,6 +1003,147 @@ class _HomeTemplateCard extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CommunityTemplateCard extends StatelessWidget {
+  const _CommunityTemplateCard({required this.template, required this.onTap});
+
+  final CommunityTemplate template;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final coverUrl = template.previewUrls.isNotEmpty
+        ? template.previewUrls.first
+        : null;
+
+    return GestureDetector(
+      onTap: onTap,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          color: StudioTheme.panelBg,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (coverUrl != null)
+                Image.network(
+                  coverUrl,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const ColoredBox(
+                    color: StudioTheme.surfaceBg,
+                    child: Center(
+                      child: Icon(
+                        Icons.broken_image_rounded,
+                        color: StudioTheme.textSecondary,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                const ColoredBox(
+                  color: StudioTheme.surfaceBg,
+                  child: Center(
+                    child: Icon(
+                      Icons.view_carousel_rounded,
+                      color: StudioTheme.textSecondary,
+                    ),
+                  ),
+                ),
+              // Subtle bottom gradient
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 70,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.transparent, Color(0xBB000000)],
+                    ),
+                  ),
+                ),
+              ),
+              // Price pill top-left
+              Positioned(
+                top: 8,
+                left: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: template.isFree
+                        ? const Color(0xCC1E1F24)
+                        : StudioTheme.accent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!template.isFree) ...[
+                        const Icon(
+                          Icons.toll_rounded,
+                          size: 11,
+                          color: Color(0xFF181410),
+                        ),
+                        const SizedBox(width: 3),
+                      ],
+                      Text(
+                        template.isFree
+                            ? 'GRATIS'
+                            : '${template.priceCredits} Credit',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: template.isFree
+                              ? Colors.white
+                              : const Color(0xFF181410),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              // Title & stats bottom
+              Positioned(
+                left: 10,
+                right: 10,
+                bottom: 9,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      template.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${template.photoCount} foto · ${template.slideCount} slide',
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: Color(0xFFD5D6DC),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

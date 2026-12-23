@@ -2,16 +2,19 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/template_repository.dart';
 import '../../../../data/services/carousel_export_service.dart';
 import '../../../../data/services/image_picker_service.dart';
 import '../../../../domain/models/canvas_aspect_ratio.dart';
 import '../../../core/studio_theme.dart';
+import '../../auth/view_models/auth_view_model.dart';
 import '../view_models/editor_view_model.dart';
 import '../widgets/drafts_sheet.dart';
 import '../widgets/editor_bottom_toolbar.dart';
 import '../widgets/editor_top_bar.dart';
 import '../widgets/export_sheet.dart';
 import '../widgets/layer_list_sheet.dart';
+import '../widgets/publish_template_sheet.dart';
 import '../widgets/seamless_canvas.dart';
 import '../widgets/sticker_picker_sheet.dart';
 import '../widgets/studio_options_sheet.dart';
@@ -27,11 +30,15 @@ class EditorScreen extends StatefulWidget {
     this.imagePickerService,
     this.exportService,
     this.promptMultiPhotoLimit,
+    this.authViewModel,
+    this.templateRepository,
   });
 
   final EditorViewModel viewModel;
   final ImagePickerService? imagePickerService;
   final CarouselExportService? exportService;
+  final AuthViewModel? authViewModel;
+  final TemplateRepository? templateRepository;
 
   /// When set (e.g. launching from "Gunakan Template"), opens the multi-photo picker automatically.
   final int? promptMultiPhotoLimit;
@@ -287,6 +294,25 @@ class _EditorScreenState extends State<EditorScreen>
     );
   }
 
+  void _openPublishSheet() {
+    final authVm = widget.authViewModel;
+    final tplRepo = widget.templateRepository;
+    if (authVm == null || tplRepo == null) return;
+
+    widget.viewModel.selectLayer(null);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => PublishTemplateSheet(
+        project: widget.viewModel.project,
+        exportService: _exportService,
+        authViewModel: authVm,
+        templateRepository: tplRepo,
+      ),
+    );
+  }
+
   void _openOptionsSheet() {
     showModalBottomSheet<void>(
       context: context,
@@ -301,6 +327,10 @@ class _EditorScreenState extends State<EditorScreen>
         onResetZoomTap: () => _fitCanvasToViewport(animate: true),
         onRenameTap: _showRenameDialog,
         onDraftsTap: _openDraftsSheet,
+        onPublishTap:
+            widget.authViewModel != null && widget.templateRepository != null
+            ? _openPublishSheet
+            : null,
       ),
     );
   }
