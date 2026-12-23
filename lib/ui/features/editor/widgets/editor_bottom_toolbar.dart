@@ -26,6 +26,7 @@ class EditorBottomToolbar extends StatelessWidget {
     required this.onPhotoFilterChanged,
     required this.onPhotoCornerRadiusChanged,
     required this.onLayerOpacityChanged,
+    this.onFrameColorChanged,
     required this.onEditTextTap,
     required this.onTextFontChanged,
     required this.onTextColorChanged,
@@ -61,6 +62,7 @@ class EditorBottomToolbar extends StatelessWidget {
   final ValueChanged<String> onPhotoFilterChanged;
   final ValueChanged<double> onPhotoCornerRadiusChanged;
   final ValueChanged<double> onLayerOpacityChanged;
+  final ValueChanged<int>? onFrameColorChanged;
   final VoidCallback onEditTextTap;
   final ValueChanged<String> onTextFontChanged;
   final ValueChanged<int> onTextColorChanged;
@@ -112,6 +114,7 @@ class EditorBottomToolbar extends StatelessWidget {
             onPhotoFilterChanged: onPhotoFilterChanged,
             onPhotoCornerRadiusChanged: onPhotoCornerRadiusChanged,
             onLayerOpacityChanged: onLayerOpacityChanged,
+            onFrameColorChanged: onFrameColorChanged,
             onTextFontSizeChanged: onTextFontSizeChanged,
             onToggleBold: onToggleBold,
             onToggleItalic: onToggleItalic,
@@ -345,6 +348,7 @@ class _SelectedLayerBar extends StatelessWidget {
     required this.onPhotoFilterChanged,
     required this.onPhotoCornerRadiusChanged,
     required this.onLayerOpacityChanged,
+    this.onFrameColorChanged,
     required this.onTextFontSizeChanged,
     required this.onToggleBold,
     required this.onToggleItalic,
@@ -368,6 +372,7 @@ class _SelectedLayerBar extends StatelessWidget {
   final ValueChanged<String> onPhotoFilterChanged;
   final ValueChanged<double> onPhotoCornerRadiusChanged;
   final ValueChanged<double> onLayerOpacityChanged;
+  final ValueChanged<int>? onFrameColorChanged;
   final ValueChanged<double> onTextFontSizeChanged;
   final VoidCallback onToggleBold;
   final VoidCallback onToggleItalic;
@@ -580,6 +585,59 @@ class _SelectedLayerBar extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ],
+        if (layer.isPhoto && layer.hasFrame && onFrameColorChanged != null) ...[
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 24,
+            child: Row(
+              children: [
+                const Text(
+                  'Frame',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: StudioTheme.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: EditorViewModel.frameColorSwatches.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 7),
+                    itemBuilder: (context, index) {
+                      final colorVal =
+                          EditorViewModel.frameColorSwatches[index];
+                      final isSelected = layer.frameColorValue == colorVal;
+                      return GestureDetector(
+                        onTap: () => onFrameColorChanged!(colorVal),
+                        child: Container(
+                          width: 22,
+                          height: 22,
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: isSelected
+                                  ? StudioTheme.accent
+                                  : StudioTheme.border,
+                              width: isSelected ? 2 : 1,
+                            ),
+                          ),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Color(colorVal),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
         if (layer.isPhoto && !layer.isPlaceholder) ...[

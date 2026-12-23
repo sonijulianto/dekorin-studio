@@ -1,6 +1,66 @@
 import 'canvas_aspect_ratio.dart';
 import 'canvas_layer.dart';
 
+/// Curated linear gradient background presets spanning the whole seamless carousel.
+enum StudioBackgroundGradient {
+  none(keyName: 'none', label: 'Solid', startColor: 0x00000000, endColor: 0x00000000),
+  sunsetPeach(
+    keyName: 'sunset_peach',
+    label: 'Sunset',
+    startColor: 0xFFFBE7D8,
+    endColor: 0xFFF2C8C2,
+  ),
+  matchaMist(
+    keyName: 'matcha_mist',
+    label: 'Matcha',
+    startColor: 0xFFE8EFE7,
+    endColor: 0xFFCFE0D2,
+  ),
+  lavenderSky(
+    keyName: 'lavender_sky',
+    label: 'Sky',
+    startColor: 0xFFE9EFFA,
+    endColor: 0xFFE7DFF2,
+  ),
+  warmPaper(
+    keyName: 'warm_paper',
+    label: 'Cream',
+    startColor: 0xFFFAF7F2,
+    endColor: 0xFFEBE2D3,
+  ),
+  midnightDusk(
+    keyName: 'midnight_dusk',
+    label: 'Dusk',
+    startColor: 0xFF1A1E29,
+    endColor: 0xFF2B2435,
+  ),
+  espressoVelvet(
+    keyName: 'espresso_velvet',
+    label: 'Coffee',
+    startColor: 0xFF2C221D,
+    endColor: 0xFF4A382E,
+  );
+
+  const StudioBackgroundGradient({
+    required this.keyName,
+    required this.label,
+    required this.startColor,
+    required this.endColor,
+  });
+
+  final String keyName;
+  final String label;
+  final int startColor;
+  final int endColor;
+
+  static StudioBackgroundGradient fromKey(String? key) {
+    return StudioBackgroundGradient.values.firstWhere(
+      (g) => g.keyName == key,
+      orElse: () => StudioBackgroundGradient.none,
+    );
+  }
+}
+
 /// Immutable domain model representing a seamless multi-slide carousel project.
 class CarouselProject {
   const CarouselProject({
@@ -9,6 +69,7 @@ class CarouselProject {
     required this.aspectRatio,
     required this.slideCount,
     required this.backgroundColorValue,
+    this.backgroundGradientKey = 'none',
     this.layers = const [],
   });
 
@@ -21,8 +82,14 @@ class CarouselProject {
   final int slideCount;
   final int backgroundColorValue;
 
+  /// Optional gradient preset key matching [StudioBackgroundGradient.keyName].
+  final String backgroundGradientKey;
+
   /// Ordered bottom-to-top (index 0 is backmost, last is frontmost).
   final List<CanvasLayer> layers;
+
+  StudioBackgroundGradient get backgroundGradient =>
+      StudioBackgroundGradient.fromKey(backgroundGradientKey);
 
   double get totalCanvasWidth => aspectRatio.canvasWidth * slideCount;
   double get totalCanvasHeight => aspectRatio.canvasHeight;
@@ -34,6 +101,7 @@ class CarouselProject {
       'aspectRatio': aspectRatio.name,
       'slideCount': slideCount,
       'backgroundColorValue': backgroundColorValue,
+      'backgroundGradientKey': backgroundGradientKey,
       'layers': layers.map((layer) => layer.toJson()).toList(),
     };
   }
@@ -60,6 +128,7 @@ class CarouselProject {
       aspectRatio: aspectRatio,
       slideCount: slideCount,
       backgroundColorValue: json['backgroundColorValue'] as int? ?? 0xFFF7F4EF,
+      backgroundGradientKey: json['backgroundGradientKey'] as String? ?? 'none',
       layers: layers,
     );
   }
@@ -70,6 +139,7 @@ class CarouselProject {
     CanvasAspectRatio? aspectRatio,
     int? slideCount,
     int? backgroundColorValue,
+    String? backgroundGradientKey,
     List<CanvasLayer>? layers,
   }) {
     return CarouselProject(
@@ -78,6 +148,8 @@ class CarouselProject {
       aspectRatio: aspectRatio ?? this.aspectRatio,
       slideCount: slideCount ?? this.slideCount,
       backgroundColorValue: backgroundColorValue ?? this.backgroundColorValue,
+      backgroundGradientKey:
+          backgroundGradientKey ?? this.backgroundGradientKey,
       layers: layers ?? this.layers,
     );
   }

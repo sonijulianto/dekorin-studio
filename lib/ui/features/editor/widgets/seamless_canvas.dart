@@ -138,6 +138,17 @@ class SeamlessCanvas extends StatelessWidget {
                         height: slideHeight,
                         decoration: BoxDecoration(
                           color: Color(project.backgroundColorValue),
+                          gradient: project.backgroundGradient !=
+                                  StudioBackgroundGradient.none
+                              ? LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    Color(project.backgroundGradient.startColor),
+                                    Color(project.backgroundGradient.endColor),
+                                  ],
+                                )
+                              : null,
                           borderRadius: BorderRadius.circular(2),
                           boxShadow: const [
                             BoxShadow(

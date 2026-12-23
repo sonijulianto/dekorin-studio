@@ -53,6 +53,16 @@ class EditorViewModel extends ChangeNotifier {
     0xFF9A9CA6, // Cool Gray
   ];
 
+  /// Curated Polaroid frame border color swatches.
+  static const List<int> frameColorSwatches = [
+    0xFFFCFBF7, // Pure Polaroid White
+    0xFFF2ECE1, // Warm Cream
+    0xFFE5DAC8, // Sand Kraft
+    0xFF23242A, // Matte Charcoal
+    0xFFE6B87D, // Studio Gold
+    0xFFEED8DC, // Soft Blush
+  ];
+
   CarouselProject _project;
   CarouselProject get project => _project;
 
@@ -255,9 +265,117 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   void setBackgroundColor(int colorValue) {
-    if (_project.backgroundColorValue == colorValue) return;
+    if (_project.backgroundColorValue == colorValue &&
+        _project.backgroundGradientKey == 'none') {
+      return;
+    }
     _pushUndoSnapshot();
-    _project = _project.copyWith(backgroundColorValue: colorValue);
+    _project = _project.copyWith(
+      backgroundColorValue: colorValue,
+      backgroundGradientKey: 'none',
+    );
+    notifyListeners();
+  }
+
+  void setBackgroundGradient(String gradientKey) {
+    if (_project.backgroundGradientKey == gradientKey) return;
+    _pushUndoSnapshot();
+    final preset = StudioBackgroundGradient.fromKey(gradientKey);
+    _project = _project.copyWith(
+      backgroundGradientKey: gradientKey,
+      backgroundColorValue: preset == StudioBackgroundGradient.none
+          ? _project.backgroundColorValue
+          : preset.startColor,
+    );
+    notifyListeners();
+  }
+
+  void setLayerFrameColor(String id, int colorValue) {
+    final index = _project.layers.indexWhere((l) => l.id == id);
+    if (index == -1) return;
+
+    final current = _project.layers[index];
+    if (!current.isPhoto) return;
+
+    _pushUndoSnapshot();
+    final updated = List<CanvasLayer>.from(_project.layers);
+    updated[index] = current.copyWith(
+      hasFrame: true,
+      frameColorValue: colorValue,
+    );
+    _project = _project.copyWith(layers: updated);
+    notifyListeners();
+  }
+
+  /// Duplicates a specific slide and clones all layers centered inside it.
+  void duplicateSlideAt(int slideIndex) {
+    if (!canAddSlide) return;
+    if (slideIndex < 0 || slideIndex >= _project.slideCount) return;
+
+    _pushUndoSnapshot();
+    final slideWidth = _project.aspectRatio.canvasWidth;
+    final insertAfterX = slideWidth * (slideIndex + 1);
+    final slideStartX = slideWidth * slideIndex;
+
+    final updatedLayers = <CanvasLayer>[];
+    final clones = <CanvasLayer>[];
+
+    for (final layer in _project.layers) {
+      if (layer.x >= insertAfterX) {
+        updatedLayers.add(layer.copyWith(x: layer.x + slideWidth));
+      } else {
+        updatedLayers.add(layer);
+        if (layer.x >= slideStartX && layer.x < insertAfterX) {
+          final num = _nextLayerNumber++;
+          clones.add(
+            layer.copyWith(
+              id: 'layer-$num',
+              x: layer.x + slideWidth,
+            ),
+          );
+        }
+      }
+    }
+
+    _project = _project.copyWith(
+      slideCount: _project.slideCount + 1,
+      layers: [...updatedLayers, ...clones],
+    );
+    _activeSlideIndex = slideIndex + 1;
+    notifyListeners();
+  }
+
+  /// Removes a specific slide and shifts subsequent slides' layers left.
+  void removeSlideAt(int slideIndex) {
+    if (!canRemoveSlide) return;
+    if (slideIndex < 0 || slideIndex >= _project.slideCount) return;
+
+    _pushUndoSnapshot();
+    final slideWidth = _project.aspectRatio.canvasWidth;
+    final startX = slideWidth * slideIndex;
+    final endX = slideWidth * (slideIndex + 1);
+
+    final updatedLayers = <CanvasLayer>[];
+    for (final layer in _project.layers) {
+      if (layer.x >= startX && layer.x < endX) {
+        continue; // Drop layers centered in the deleted slide
+      }
+      if (layer.x >= endX) {
+        updatedLayers.add(layer.copyWith(x: layer.x - slideWidth));
+      } else {
+        updatedLayers.add(layer);
+      }
+    }
+
+    final nextCount = _project.slideCount - 1;
+    _project = _project.copyWith(slideCount: nextCount, layers: updatedLayers);
+    if (_activeSlideIndex >= nextCount) {
+      _activeSlideIndex = nextCount - 1;
+    }
+    if (_selectedLayerId != null &&
+        !updatedLayers.any((l) => l.id == _selectedLayerId)) {
+      _selectedLayerId = null;
+    }
     notifyListeners();
   }
 

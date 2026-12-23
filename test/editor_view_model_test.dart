@@ -323,5 +323,33 @@ void main() {
       vm.undo();
       expect(vm.layers.first.isLocked, isFalse);
     });
+
+    test('sets background gradient, frame color, and manages slides', () {
+      final vm = EditorViewModel();
+      final slideWidth = vm.project.aspectRatio.canvasWidth;
+
+      vm.setBackgroundGradient(StudioBackgroundGradient.sunsetPeach.keyName);
+      expect(
+        vm.project.backgroundGradient,
+        StudioBackgroundGradient.sunsetPeach,
+      );
+
+      final photo = vm.addPhotoLayer(imagePath: '/tmp/s1.jpg');
+      vm.setLayerFrameColor(photo.id, 0xFFE6B87D);
+      expect(vm.selectedLayer!.hasFrame, isTrue);
+      expect(vm.selectedLayer!.frameColorValue, 0xFFE6B87D);
+
+      // Duplicate slide 0 -> creates slide 1 with cloned layer shifted right
+      vm.duplicateSlideAt(0);
+      expect(vm.project.slideCount, 5);
+      expect(vm.layers.length, 2);
+      expect(vm.layers[1].x, closeTo(photo.x + slideWidth, 0.01));
+
+      // Delete slide 0 -> shifts cloned layer back to slide 0
+      vm.removeSlideAt(0);
+      expect(vm.project.slideCount, 4);
+      expect(vm.layers.length, 1);
+      expect(vm.layers.first.x, closeTo(photo.x, 0.01));
+    });
   });
 }

@@ -53,15 +53,34 @@ class CarouselExportService {
           exportHeight.toDouble(),
         );
 
-        canvas.clipRect(slideBounds);
-        canvas.drawRect(
-          slideBounds,
-          Paint()..color = Color(project.backgroundColorValue),
+        final fullBounds = Rect.fromLTWH(
+          0,
+          0,
+          (exportWidth * project.slideCount).toDouble(),
+          exportHeight.toDouble(),
         );
+        final gradient = project.backgroundGradient;
 
-        // Shift world coordinates so the current slice aligns with x = 0.
+        canvas.clipRect(slideBounds);
         canvas.save();
         canvas.translate(-(slideIndex * exportWidth).toDouble(), 0);
+
+        if (gradient != StudioBackgroundGradient.none) {
+          canvas.drawRect(
+            fullBounds,
+            Paint()
+              ..shader = ui.Gradient.linear(
+                fullBounds.topLeft,
+                fullBounds.bottomRight,
+                [Color(gradient.startColor), Color(gradient.endColor)],
+              ),
+          );
+        } else {
+          canvas.drawRect(
+            fullBounds,
+            Paint()..color = Color(project.backgroundColorValue),
+          );
+        }
 
         for (final layer in project.layers) {
           if (layer.isHidden) continue;

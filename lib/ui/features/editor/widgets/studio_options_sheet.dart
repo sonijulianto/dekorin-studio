@@ -220,6 +220,142 @@ class StudioOptionsSheet extends StatelessWidget {
                     },
                   ),
                 ),
+                const SizedBox(height: 14),
+                // Background gradient presets
+                const Text(
+                  'Gradient Seamless',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: StudioTheme.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 30,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: StudioBackgroundGradient.values.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (context, index) {
+                      final grad = StudioBackgroundGradient.values[index];
+                      final isSelected =
+                          project.backgroundGradientKey == grad.keyName;
+                      return InkWell(
+                        onTap: () =>
+                            viewModel.setBackgroundGradient(grad.keyName),
+                        borderRadius: BorderRadius.circular(999),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: grad == StudioBackgroundGradient.none
+                                ? StudioTheme.surfaceBg
+                                : null,
+                            gradient: grad != StudioBackgroundGradient.none
+                                ? LinearGradient(
+                                    colors: [
+                                      Color(grad.startColor),
+                                      Color(grad.endColor),
+                                    ],
+                                  )
+                                : null,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: isSelected
+                                  ? StudioTheme.accent
+                                  : StudioTheme.border,
+                              width: isSelected ? 2 : 1,
+                            ),
+                          ),
+                          child: Text(
+                            grad.label,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: grad == StudioBackgroundGradient.none ||
+                                      grad ==
+                                          StudioBackgroundGradient
+                                              .midnightDusk ||
+                                      grad ==
+                                          StudioBackgroundGradient
+                                              .espressoVelvet
+                                  ? StudioTheme.textPrimary
+                                  : const Color(0xFF181410),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 14),
+                // Per-slide duplicate / delete strip
+                const Text(
+                  'Kelola Slide (Duplikat / Hapus)',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: StudioTheme.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 36,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: project.slideCount,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (context, index) {
+                      return Container(
+                        padding: const EdgeInsets.only(left: 10, right: 2),
+                        decoration: BoxDecoration(
+                          color: StudioTheme.surfaceBg,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: StudioTheme.border),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Slide ${index + 1}',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: StudioTheme.textPrimary,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Duplikat Slide ${index + 1}',
+                              visualDensity: VisualDensity.compact,
+                              constraints: const BoxConstraints(
+                                minWidth: 26,
+                                minHeight: 26,
+                              ),
+                              onPressed: viewModel.canAddSlide
+                                  ? () => viewModel.duplicateSlideAt(index)
+                                  : null,
+                              icon: const Icon(Icons.copy_rounded, size: 14),
+                            ),
+                            IconButton(
+                              tooltip: 'Hapus Slide ${index + 1}',
+                              visualDensity: VisualDensity.compact,
+                              constraints: const BoxConstraints(
+                                minWidth: 26,
+                                minHeight: 26,
+                              ),
+                              color: const Color(0xFFE57373),
+                              onPressed: viewModel.canRemoveSlide
+                                  ? () => viewModel.removeSlideAt(index)
+                                  : null,
+                              icon: const Icon(Icons.close_rounded, size: 15),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
                 const SizedBox(height: 16),
                 // Quick studio action grid
                 Row(
