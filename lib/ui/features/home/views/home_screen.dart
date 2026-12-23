@@ -1,0 +1,742 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../data/repositories/project_repository.dart';
+import '../../../../domain/models/canvas_aspect_ratio.dart';
+import '../../../../domain/models/carousel_project.dart';
+import '../../../../domain/models/carousel_template.dart';
+import '../../../core/studio_theme.dart';
+import '../../editor/view_models/editor_view_model.dart';
+import '../../editor/views/editor_screen.dart';
+
+/// SCRL-style Home & Explore Templates gallery hosting templates and saved drafts.
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key, required this.projectRepository});
+
+  final ProjectRepository projectRepository;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  static const List<String> _categories = [
+    'Semua',
+    'Recap',
+    'Scrapbook',
+    'Travel',
+    'Editorial',
+    'Dark',
+  ];
+
+  int _selectedTab = 0; // 0 = Explore, 1 = Drafts
+  String _selectedCategory = 'Semua';
+  List<CarouselProject> _drafts = const [];
+  bool _isLoadingDrafts = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDrafts();
+  }
+
+  Future<void> _loadDrafts() async {
+    final loaded = await widget.projectRepository.loadDrafts();
+    if (!mounted) return;
+    setState(() {
+      _drafts = loaded;
+      _isLoadingDrafts = false;
+    });
+  }
+
+  Future<void> _openEditorWithProject(
+    CarouselProject project, {
+    CarouselTemplate? templateToApply,
+  }) async {
+    final viewModel = EditorViewModel(
+      initialProject: project,
+      projectRepository: widget.projectRepository,
+    );
+    if (templateToApply != null) {
+      viewModel.applyTemplate(templateToApply);
+      viewModel.renameProject(templateToApply.name);
+    }
+
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => EditorScreen(viewModel: viewModel),
+      ),
+    );
+    await viewModel.saveCurrentDraft();
+    viewModel.dispose();
+    await _loadDrafts();
+  }
+
+  Future<void> _openTemplate(CarouselTemplate template) async {
+    final project = CarouselProject(
+      id: 'draft-${DateTime.now().millisecondsSinceEpoch}',
+      title: template.name,
+      aspectRatio: template.aspectRatio,
+      slideCount: template.slideCount,
+      backgroundColorValue: template.backgroundColorValue,
+    );
+    await _openEditorWithProject(project, templateToApply: template);
+  }
+
+  Future<void> _createBlankProject() async {
+    final project = CarouselProject(
+      id: 'draft-${DateTime.now().millisecondsSinceEpoch}',
+      title: 'Carousel ${_drafts.length + 1}',
+      aspectRatio: CanvasAspectRatio.portrait4x5,
+      slideCount: 4,
+      backgroundColorValue: 0xFFF7F4EF,
+    );
+    await _openEditorWithProject(project);
+  }
+
+  Future<void> _deleteDraft(String id) async {
+    final updated = await widget.projectRepository.deleteDraft(id);
+    if (!mounted) return;
+    setState(() => _drafts = updated);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final filteredTemplates = _selectedCategory == 'Semua'
+        ? CarouselTemplate.presets
+        : CarouselTemplate.presets
+              .where((t) => t.category == _selectedCategory)
+              .toList();
+
+    return Scaffold(
+      backgroundColor: StudioTheme.workspaceBg,
+      body: SafeArea(
+        child: Stack(
+          children: [
+            CustomScrollView(
+              slivers: [
+                // Header
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: StudioTheme.accentSoft,
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(
+                              color: StudioTheme.accent.withValues(alpha: 0.4),
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.view_carousel_rounded,
+                            size: 20,
+                            color: StudioTheme.accent,
+                          ),
+                        ),
+                        const SizedBox(width: 11),
+                        const Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Dekorin Studio',
+                              style: TextStyle(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.4,
+                                color: StudioTheme.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              'Seamless Carousel & Collage',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: StudioTheme.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                // Segmented Tabs: Explore | Draft Saya
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: StudioTheme.panelBg,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: StudioTheme.border),
+                      ),
+                      child: Row(
+                        children: [
+                          _TabPill(
+                            label: 'Explore',
+                            isActive: _selectedTab == 0,
+                            onTap: () => setState(() => _selectedTab = 0),
+                          ),
+                          _TabPill(
+                            label: 'Draft Saya (${_drafts.length})',
+                            isActive: _selectedTab == 1,
+                            onTap: () => setState(() => _selectedTab = 1),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SliverToBoxAdapter(child: SizedBox(height: 14)),
+                if (_selectedTab == 0) ...[
+                  // Category filter chips
+                  SliverToBoxAdapter(
+                    child: SizedBox(
+                      height: 34,
+                      child: ListView.separated(
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _categories.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (context, index) {
+                          final cat = _categories[index];
+                          final isSelected = cat == _selectedCategory;
+                          return InkWell(
+                            onTap: () =>
+                                setState(() => _selectedCategory = cat),
+                            borderRadius: BorderRadius.circular(999),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? StudioTheme.textPrimary
+                                    : StudioTheme.panelBg,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? StudioTheme.textPrimary
+                                      : StudioTheme.border,
+                                ),
+                              ),
+                              child: Text(
+                                cat,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: isSelected
+                                      ? const Color(0xFF121214)
+                                      : StudioTheme.textSecondary,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                  // Featured Spotlight card (when viewing Semua)
+                  if (_selectedCategory == 'Semua' &&
+                      filteredTemplates.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+                        child: _FeaturedTemplateCard(
+                          template: filteredTemplates.first,
+                          onTap: () => _openTemplate(filteredTemplates.first),
+                        ),
+                      ),
+                    ),
+                  // Template Grid
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 100),
+                    sliver: SliverGrid(
+                      delegate: SliverChildBuilderDelegate((context, index) {
+                        final list = _selectedCategory == 'Semua'
+                            ? filteredTemplates.skip(1).toList()
+                            : filteredTemplates;
+                        final template = list[index];
+                        return _HomeTemplateCard(
+                          template: template,
+                          onTap: () => _openTemplate(template),
+                        );
+                      },
+                      childCount: _selectedCategory == 'Semua'
+                          ? (filteredTemplates.length - 1).clamp(0, 999)
+                          : filteredTemplates.length),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            crossAxisSpacing: 12,
+                            mainAxisSpacing: 12,
+                            childAspectRatio: 0.90,
+                          ),
+                    ),
+                  ),
+                ] else ...[
+                  // Drafts Tab
+                  if (_isLoadingDrafts)
+                    const SliverFillRemaining(
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          color: StudioTheme.accent,
+                        ),
+                      ),
+                    )
+                  else if (_drafts.isEmpty)
+                    const SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                        child: Padding(
+                          padding: EdgeInsets.only(bottom: 80),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.layers_outlined,
+                                size: 44,
+                                color: StudioTheme.textSecondary,
+                              ),
+                              SizedBox(height: 10),
+                              Text(
+                                'Belum ada draft tersimpan',
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: StudioTheme.textPrimary,
+                                ),
+                              ),
+                              SizedBox(height: 4),
+                              Text(
+                                'Pilih template di Explore atau buat canvas baru.',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: StudioTheme.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 100),
+                      sliver: SliverList.separated(
+                        itemCount: _drafts.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final draft = _drafts[index];
+                          return _HomeDraftCard(
+                            draft: draft,
+                            onTap: () => _openEditorWithProject(draft),
+                            onDelete: () => _deleteDraft(draft.id),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ],
+            ),
+            // Floating bottom CTA pill
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 18,
+              child: Center(
+                child: FilledButton.icon(
+                  onPressed: _createBlankProject,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: StudioTheme.textPrimary,
+                    foregroundColor: const Color(0xFF121214),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 22,
+                      vertical: 13,
+                    ),
+                    elevation: 10,
+                    shadowColor: Colors.black87,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 20),
+                  label: const Text(
+                    'Buat Baru',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TabPill extends StatelessWidget {
+  const _TabPill({
+    required this.label,
+    required this.isActive,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool isActive;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: isActive ? StudioTheme.surfaceBg : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: isActive
+                  ? StudioTheme.textPrimary
+                  : StudioTheme.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FeaturedTemplateCard extends StatelessWidget {
+  const _FeaturedTemplateCard({required this.template, required this.onTap});
+
+  final CarouselTemplate template;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final samples = template.layers
+        .where((l) => l.isAssetImage)
+        .map((l) => l.assetPath)
+        .toList();
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: StudioTheme.panelBg,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: StudioTheme.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                height: 150,
+                width: double.infinity,
+                color: Color(template.backgroundColorValue),
+                child: Row(
+                  children: List.generate(3, (i) {
+                    final asset = samples.isNotEmpty
+                        ? samples[i % samples.length]
+                        : null;
+                    return Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: Transform.rotate(
+                          angle: i == 0 ? -0.04 : (i == 1 ? 0.03 : -0.025),
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFFCFBF7),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Color(0x22000000),
+                                  blurRadius: 8,
+                                  offset: Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: asset != null
+                                ? Image.asset(asset, fit: BoxFit.cover)
+                                : const ColoredBox(color: Color(0xFFD5D4D8)),
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'UNGGULAN',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.0,
+                          color: StudioTheme.accent,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        template.name,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: StudioTheme.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${template.aspectRatio.label} · ${template.slideCount} slide · ${template.photoCount} foto',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: StudioTheme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: StudioTheme.accent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Text(
+                    'Gunakan',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF181410),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeTemplateCard extends StatelessWidget {
+  const _HomeTemplateCard({required this.template, required this.onTap});
+
+  final CarouselTemplate template;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final samples = template.layers
+        .where((l) => l.isAssetImage)
+        .map((l) => l.assetPath)
+        .toList();
+    final bgColor = Color(template.backgroundColorValue);
+    final accentColor = Color(template.accentColorValue);
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: StudioTheme.panelBg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: StudioTheme.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  width: double.infinity,
+                  color: bgColor,
+                  child: samples.isNotEmpty
+                      ? Row(
+                          children: List.generate(2, (i) {
+                            final asset = samples[i % samples.length];
+                            return Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.all(5),
+                                child: Transform.rotate(
+                                  angle: i.isEven ? -0.04 : 0.04,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(3),
+                                    color: const Color(0xFFFCFBF7),
+                                    child: Image.asset(
+                                      asset,
+                                      fit: BoxFit.cover,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
+                        )
+                      : Center(
+                          child: Container(
+                            width: 44,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: accentColor,
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 9),
+            Text(
+              template.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: StudioTheme.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '${template.aspectRatio.label} · ${template.slideCount} slide'
+              '${template.photoCount > 0 ? ' · ${template.photoCount} foto' : ''}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 10.5,
+                color: StudioTheme.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeDraftCard extends StatelessWidget {
+  const _HomeDraftCard({
+    required this.draft,
+    required this.onTap,
+    required this.onDelete,
+  });
+
+  final CarouselProject draft;
+  final VoidCallback onTap;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: StudioTheme.panelBg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: StudioTheme.border),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 58,
+              height: 44,
+              decoration: BoxDecoration(
+                color: Color(draft.backgroundColorValue),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: StudioTheme.border),
+              ),
+              child: Row(
+                children: List.generate(draft.slideCount.clamp(1, 5), (i) {
+                  return Expanded(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        border: i > 0
+                            ? const Border(
+                                left: BorderSide(
+                                  color: Color(0x33000000),
+                                  width: 0.75,
+                                ),
+                              )
+                            : null,
+                      ),
+                    ),
+                  );
+                }),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    draft.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: StudioTheme.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${draft.aspectRatio.label} · ${draft.slideCount} slide · ${draft.layers.length} layer',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: StudioTheme.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Hapus draft',
+              color: const Color(0xFFE57373),
+              onPressed: onDelete,
+              icon: const Icon(Icons.delete_outline_rounded, size: 19),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

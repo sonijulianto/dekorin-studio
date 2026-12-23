@@ -1,0 +1,57 @@
+import 'package:dekorin_studio/data/repositories/project_repository.dart';
+import 'package:dekorin_studio/domain/models/carousel_project.dart';
+import 'package:dekorin_studio/main.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class _InMemoryProjectRepository extends ProjectRepository {
+  final List<CarouselProject> _items = [];
+
+  @override
+  Future<List<CarouselProject>> loadDrafts() async => List.of(_items);
+
+  @override
+  Future<List<CarouselProject>> saveDraft(CarouselProject project) async {
+    _items.removeWhere((p) => p.id == project.id);
+    _items.insert(0, project);
+    return List.of(_items);
+  }
+
+  @override
+  Future<List<CarouselProject>> deleteDraft(String id) async {
+    _items.removeWhere((p) => p.id == id);
+    return List.of(_items);
+  }
+}
+
+void main() {
+  testWidgets(
+    'Dekorin Studio shows Home Explore gallery and opens SCRL editor',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        DekorinStudioApp(projectRepository: _InMemoryProjectRepository()),
+      );
+      await tester.pumpAndSettle();
+
+      // Home & Explore screen
+      expect(find.text('Dekorin Studio'), findsOneWidget);
+      expect(find.text('Explore'), findsOneWidget);
+      expect(find.text('2026 Recap Polaroid'), findsOneWidget);
+      expect(find.text('Buat Baru'), findsOneWidget);
+
+      // Navigate into blank editor canvas
+      await tester.tap(find.text('Buat Baru'));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Undo'), findsOneWidget);
+      expect(find.byTooltip('Redo'), findsOneWidget);
+      expect(find.byTooltip('Pengaturan Canvas'), findsOneWidget);
+      expect(find.byTooltip('Export HD'), findsOneWidget);
+      expect(find.byTooltip('Foto'), findsOneWidget);
+      expect(find.byTooltip('Teks'), findsOneWidget);
+      expect(find.byTooltip('Stiker'), findsOneWidget);
+      expect(find.byTooltip('Template'), findsOneWidget);
+      expect(find.byTooltip('Tambah slide'), findsOneWidget);
+      expect(find.text('Slide 1'), findsOneWidget);
+    },
+  );
+}
