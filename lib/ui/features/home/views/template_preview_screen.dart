@@ -7,8 +7,10 @@ import '../../../../domain/models/canvas_aspect_ratio.dart';
 import '../../../../domain/models/carousel_project.dart';
 import '../../../../domain/models/carousel_template.dart';
 import '../../../core/studio_theme.dart';
+import '../../editor/widgets/background_pattern_painter.dart';
 
-/// SCRL-style template preview screen with swipeable sample slides and metadata chips.
+/// SCRL-style template preview screen with swipeable sample slides, overlay similar cards,
+/// and a bottom CTA that morphs into a scroll-to-top button while scrolling down.
 class TemplatePreviewScreen extends StatefulWidget {
   const TemplatePreviewScreen({
     super.key,
@@ -27,25 +29,48 @@ class TemplatePreviewScreen extends StatefulWidget {
 
 class _TemplatePreviewScreenState extends State<TemplatePreviewScreen> {
   final PageController _pageController = PageController(viewportFraction: 0.90);
+  final ScrollController _scrollController = ScrollController();
   late final CarouselExportService _exportService;
   late CarouselTemplate _activeTemplate;
 
+  final Set<String> _favoriteIds = {};
   List<Uint8List>? _slides;
   bool _isRendering = true;
   int _currentPage = 0;
+  bool _showScrollToTop = false;
 
   @override
   void initState() {
     super.initState();
     _exportService = widget.exportService ?? CarouselExportService();
     _activeTemplate = widget.template;
+    _scrollController.addListener(_handleScroll);
     _renderSampleSlides();
   }
 
   @override
   void dispose() {
+    _scrollController.removeListener(_handleScroll);
+    _scrollController.dispose();
     _pageController.dispose();
     super.dispose();
+  }
+
+  void _handleScroll() {
+    final shouldShow = _scrollController.hasClients &&
+        _scrollController.offset > 200;
+    if (shouldShow != _showScrollToTop) {
+      setState(() => _showScrollToTop = shouldShow);
+    }
+  }
+
+  void _scrollToTop() {
+    if (!_scrollController.hasClients) return;
+    _scrollController.animateTo(
+      0,
+      duration: const Duration(milliseconds: 360),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   Future<void> _renderSampleSlides() async {
@@ -87,7 +112,16 @@ class _TemplatePreviewScreenState extends State<TemplatePreviewScreen> {
   void _switchTemplate(CarouselTemplate next) {
     if (next.id == _activeTemplate.id) return;
     setState(() => _activeTemplate = next);
+    _scrollToTop();
     _renderSampleSlides();
+  }
+
+  void _toggleFavorite(String id) {
+    setState(() {
+      if (!_favoriteIds.add(id)) {
+        _favoriteIds.remove(id);
+      }
+    });
   }
 
   String _ratioLabel(CanvasAspectRatio ratio) {
@@ -117,54 +151,10 @@ class _TemplatePreviewScreenState extends State<TemplatePreviewScreen> {
         child: Stack(
           children: [
             CustomScrollView(
+              controller: _scrollController,
               slivers: [
-                // Top header: circular back button + centered "Template" title
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                    child: SizedBox(
-                      height: 44,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Material(
-                              color: StudioTheme.pillBg,
-                              shape: const CircleBorder(
-                                side: BorderSide(
-                                  color: StudioTheme.pillBorder,
-                                  width: 0.7,
-                                ),
-                              ),
-                              child: InkWell(
-                                onTap: () => Navigator.of(context).pop(),
-                                customBorder: const CircleBorder(),
-                                child: const SizedBox(
-                                  width: 42,
-                                  height: 42,
-                                  child: Icon(
-                                    Icons.chevron_left_rounded,
-                                    size: 26,
-                                    color: StudioTheme.textPrimary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const Text(
-                            'Template',
-                            style: TextStyle(
-                              fontSize: 16.5,
-                              fontWeight: FontWeight.w700,
-                              color: StudioTheme.textPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+                // Top spacer so floating header never covers the preview card
+                const SliverToBoxAdapter(child: SizedBox(height: 62)),
                 // Large swipeable carousel preview card with adjacent slide peek
                 SliverToBoxAdapter(
                   child: AspectRatio(
@@ -321,14 +311,14 @@ class _TemplatePreviewScreenState extends State<TemplatePreviewScreen> {
                     ),
                   ),
                 ),
-                // Section: Template Serupa
+                // Section: Template Serupa (full-bleed SCRL-style cards)
                 const SliverToBoxAdapter(
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
                     child: Text(
                       'Template Serupa',
                       style: TextStyle(
-                        fontSize: 15.5,
+                        fontSize: 16,
                         fontWeight: FontWeight.w700,
                         color: StudioTheme.textPrimary,
                       ),
@@ -336,57 +326,162 @@ class _TemplatePreviewScreenState extends State<TemplatePreviewScreen> {
                   ),
                 ),
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 110),
                   sliver: SliverGrid(
                     delegate: SliverChildBuilderDelegate(
                       (context, index) {
                         final item = similarTemplates[index];
                         return _SimilarTemplateCard(
                           template: item,
+                          isFavorite: _favoriteIds.contains(item.id),
+                          onFavoriteTap: () => _toggleFavorite(item.id),
                           onTap: () => _switchTemplate(item),
                         );
                       },
-                      childCount: similarTemplates.length.clamp(0, 6),
+                      childCount: similarTemplates.length,
                     ),
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 2,
                           crossAxisSpacing: 10,
                           mainAxisSpacing: 10,
-                          childAspectRatio: 1.0,
+                          childAspectRatio: 0.78,
                         ),
                   ),
                 ),
               ],
             ),
-            // Floating bottom white CTA pill: "Gunakan Template"
+            // Floating header: circular back button + centered "Template" title
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      StudioTheme.workspaceBg,
+                      StudioTheme.workspaceBg.withValues(alpha: 0.85),
+                      StudioTheme.workspaceBg.withValues(alpha: 0.0),
+                    ],
+                  ),
+                ),
+                child: SizedBox(
+                  height: 44,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Material(
+                          color: StudioTheme.pillBg,
+                          shape: const CircleBorder(
+                            side: BorderSide(
+                              color: StudioTheme.pillBorder,
+                              width: 0.7,
+                            ),
+                          ),
+                          child: InkWell(
+                            onTap: () => Navigator.of(context).pop(),
+                            customBorder: const CircleBorder(),
+                            child: const SizedBox(
+                              width: 42,
+                              height: 42,
+                              child: Icon(
+                                Icons.chevron_left_rounded,
+                                size: 26,
+                                color: StudioTheme.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const Text(
+                        'Template',
+                        style: TextStyle(
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w700,
+                          color: StudioTheme.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            // Morphing bottom action: "Gunakan Template" <-> circular scroll-to-top button
             Positioned(
               left: 20,
               right: 20,
               bottom: 18,
-              child: FilledButton(
-                onPressed: () {
-                  Navigator.of(context).pop();
-                  widget.onUseTemplate(template);
-                },
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: const Color(0xFF121214),
-                  padding: const EdgeInsets.symmetric(vertical: 15),
-                  elevation: 12,
-                  shadowColor: Colors.black87,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
+              child: Center(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  transitionBuilder: (child, anim) => FadeTransition(
+                    opacity: anim,
+                    child: ScaleTransition(
+                      scale: Tween<double>(begin: 0.85, end: 1.0).animate(anim),
+                      child: child,
+                    ),
                   ),
-                ),
-                child: Text(
-                  template.photoCount > 0
-                      ? 'Gunakan Template · Pilih ${template.photoCount} Foto'
-                      : 'Gunakan Template',
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  child: _showScrollToTop
+                      ? Material(
+                          key: const ValueKey('scroll-top'),
+                          color: const Color(0xEE101114),
+                          shape: const CircleBorder(
+                            side: BorderSide(
+                              color: StudioTheme.pillBorder,
+                              width: 0.9,
+                            ),
+                          ),
+                          elevation: 12,
+                          shadowColor: Colors.black87,
+                          child: InkWell(
+                            onTap: _scrollToTop,
+                            customBorder: const CircleBorder(),
+                            child: const SizedBox(
+                              width: 52,
+                              height: 52,
+                              child: Icon(
+                                Icons.keyboard_arrow_up_rounded,
+                                size: 28,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        )
+                      : SizedBox(
+                          key: const ValueKey('use-template'),
+                          width: double.infinity,
+                          child: FilledButton(
+                            onPressed: () {
+                              Navigator.of(context).pop();
+                              widget.onUseTemplate(template);
+                            },
+                            style: FilledButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: const Color(0xFF121214),
+                              padding: const EdgeInsets.symmetric(vertical: 15),
+                              elevation: 12,
+                              shadowColor: Colors.black87,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
+                            child: Text(
+                              template.photoCount > 0
+                                  ? 'Gunakan Template · Pilih ${template.photoCount} Foto'
+                                  : 'Gunakan Template',
+                              style: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -433,10 +528,18 @@ class _MetaChip extends StatelessWidget {
   }
 }
 
+/// Full-bleed SCRL-style "Template Serupa" card with heart toggle and overlaid stat pills.
 class _SimilarTemplateCard extends StatelessWidget {
-  const _SimilarTemplateCard({required this.template, required this.onTap});
+  const _SimilarTemplateCard({
+    required this.template,
+    required this.isFavorite,
+    required this.onFavoriteTap,
+    required this.onTap,
+  });
 
   final CarouselTemplate template;
+  final bool isFavorite;
+  final VoidCallback onFavoriteTap;
   final VoidCallback onTap;
 
   @override
@@ -445,63 +548,257 @@ class _SimilarTemplateCard extends StatelessWidget {
         .where((l) => l.isAssetImage)
         .map((l) => l.assetPath)
         .toList();
+    final pattern = StudioBackgroundPattern.fromKey(
+      template.backgroundPatternKey,
+    );
+    final grad = StudioBackgroundGradient.fromKey(
+      template.backgroundGradientKey,
+    );
 
-    return InkWell(
+    return GestureDetector(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: StudioTheme.panelBg,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: StudioTheme.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(9),
-                child: Container(
-                  width: double.infinity,
-                  color: Color(template.backgroundColorValue),
-                  child: samples.isNotEmpty
-                      ? Row(
-                          children: List.generate(2, (i) {
-                            return Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.all(4),
-                                child: Image.asset(
-                                  samples[i % samples.length],
-                                  fit: BoxFit.cover,
-                                ),
-                              ),
-                            );
-                          }),
-                        )
-                      : Center(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Color(template.backgroundColorValue),
+            gradient: grad != StudioBackgroundGradient.none
+                ? LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(grad.startColor), Color(grad.endColor)],
+                  )
+                : null,
+          ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Patterned background if template uses one
+              if (pattern != StudioBackgroundPattern.none)
+                CustomPaint(
+                  painter: BackgroundPatternPainter(
+                    pattern: pattern,
+                    scale: 0.65,
+                  ),
+                ),
+              // Full-bleed sample photo collage preview
+              if (samples.length >= 2)
+                Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Transform.rotate(
+                          angle: -0.025,
                           child: Container(
-                            width: 36,
-                            height: 5,
-                            color: Color(template.accentColorValue),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              border: Border.all(
+                                color: Colors.white,
+                                width: 3,
+                              ),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x33000000),
+                                  blurRadius: 8,
+                                  offset: Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: Image.asset(
+                              samples[0],
+                              fit: BoxFit.cover,
+                              height: 150,
+                            ),
                           ),
                         ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Transform.rotate(
+                          angle: 0.025,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              border: Border.all(
+                                color: Colors.white,
+                                width: 3,
+                              ),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x33000000),
+                                  blurRadius: 8,
+                                  offset: Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: Image.asset(
+                              samples[1],
+                              fit: BoxFit.cover,
+                              height: 150,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else if (samples.length == 1)
+                Image.asset(samples.first, fit: BoxFit.cover)
+              else
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Text(
+                      template.name,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: Color(template.accentColorValue),
+                      ),
+                    ),
+                  ),
+                ),
+              // Subtle bottom vignette so overlaid pills stay crisp
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 52,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.transparent, Color(0x66000000)],
+                    ),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              template.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: StudioTheme.textPrimary,
+              // Top-right circular favorite heart button
+              Positioned(
+                top: 8,
+                right: 8,
+                child: GestureDetector(
+                  onTap: onFavoriteTap,
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: const BoxDecoration(
+                      color: Color(0x8832343A),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      isFavorite
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                      size: 16,
+                      color: isFavorite
+                          ? const Color(0xFFFF6B81)
+                          : Colors.white,
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ],
+              // Bottom-left overlaid pills: photo count + slide count
+              Positioned(
+                left: 8,
+                bottom: 8,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _OverlayPill(
+                      icon: Icons.photo_outlined,
+                      label: '${template.photoCount}',
+                    ),
+                    const SizedBox(width: 5),
+                    _OverlayPill(
+                      icon: Icons.view_carousel_outlined,
+                      label: '${template.slideCount}',
+                    ),
+                  ],
+                ),
+              ),
+              // Bottom-right compact dots pill
+              Positioned(
+                right: 8,
+                bottom: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0x9932343A),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _MiniDot(active: true),
+                      const SizedBox(width: 3),
+                      _MiniDot(active: false),
+                      const SizedBox(width: 3),
+                      _MiniDot(active: false),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+}
+
+class _OverlayPill extends StatelessWidget {
+  const _OverlayPill({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3.5),
+      decoration: BoxDecoration(
+        color: const Color(0x9932343A),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 11.5, color: Colors.white),
+          const SizedBox(width: 3),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiniDot extends StatelessWidget {
+  const _MiniDot({required this.active});
+
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 4.5,
+      height: 4.5,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: active ? Colors.white : Colors.white.withValues(alpha: 0.45),
       ),
     );
   }
