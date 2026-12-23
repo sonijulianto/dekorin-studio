@@ -43,7 +43,7 @@ class _FakeAuthRepository extends AuthRepository {
 
 void main() {
   testWidgets(
-    'Dekorin Studio shows Home Explore gallery and opens SCRL editor',
+    'Dekorin Studio shows SCRL-style Home screen and opens editor',
     (WidgetTester tester) async {
       final authVm = AuthViewModel(authRepository: _FakeAuthRepository());
       addTearDown(authVm.dispose);
@@ -56,15 +56,17 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Home & Explore screen
-      expect(find.text('Dekorin Studio'), findsOneWidget);
-      expect(find.text('Masuk'), findsOneWidget);
-      expect(find.text('Explore'), findsOneWidget);
-      expect(find.text('Cozy Plaid Polaroid'), findsOneWidget);
-      expect(find.text('Buat Baru'), findsOneWidget);
+      // SCRL-style Home elements
+      expect(find.text('DEKORIN'), findsOneWidget);
+      expect(find.text('Untukmu'), findsOneWidget);
+      expect(find.text('Musim Perayaan'), findsOneWidget);
+      expect(find.text('Beranda'), findsOneWidget);
+      expect(find.text('Template'), findsOneWidget);
+      expect(find.text('Proyek'), findsOneWidget);
+      expect(find.text('Profil'), findsOneWidget);
 
-      // Navigate into blank editor canvas
-      await tester.tap(find.text('Buat Baru'));
+      // Navigate into blank editor canvas via detached '+' button
+      await tester.tap(find.byIcon(Icons.add_rounded).last);
       await tester.pumpAndSettle();
 
       expect(find.byTooltip('Undo'), findsOneWidget);

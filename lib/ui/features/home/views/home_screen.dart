@@ -16,7 +16,8 @@ import '../../editor/widgets/background_pattern_painter.dart';
 import 'community_template_preview_screen.dart';
 import 'template_preview_screen.dart';
 
-/// SCRL-style Home & Explore Templates gallery hosting templates and saved drafts.
+/// SCRL-inspired main Home screen with editorial horizontal carousels, quick-action cards,
+/// full-bleed template cards, and a floating glassmorphic bottom navigation dock + `+` FAB.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -34,21 +35,29 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static const List<String> _categories = [
+  static const List<String> _homeChips = [
+    'Untukmu',
     'Semua',
+    'Baru',
     'Recap',
     'Scrapbook',
-    'Travel',
-    'Editorial',
     'Bisnis',
     'Wedding',
     'Story',
     'Dark',
   ];
 
-  int _selectedTab = 0; // 0 = Explore, 1 = Komunitas, 2 = Drafts
-  String _selectedCategory = 'Semua';
-  String _communityPriceFilter = ''; // '' | 'free' | 'paid'
+  final Set<String> _favoriteIds = {};
+  final TextEditingController _searchController = TextEditingController();
+
+  int _navIndex = 0; // 0 = Beranda, 1 = Template, 2 = Proyek, 3 = Profil
+  String _selectedChip = 'Untukmu';
+  bool _showSearch = false;
+  bool _onlyFavorites = false;
+  String _searchQuery = '';
+  int _templateSubTab = 0; // 0 = Bawaan, 1 = Komunitas
+  String _communityPriceFilter = '';
+
   List<CarouselProject> _drafts = const [];
   List<CommunityTemplate> _communityTemplates = const [];
   bool _isLoadingDrafts = true;
@@ -59,6 +68,12 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _loadDrafts();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadDrafts() async {
@@ -91,34 +106,30 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       setState(() {
         _communityError =
-            'Belum terhubung ke server API. Jalankan dekorin_studio_api untuk melihat template komunitas.';
+            'Belum terhubung ke server API. Periksa koneksi lalu coba lagi.';
         _isLoadingCommunity = false;
       });
     }
   }
 
-  Future<void> _openCommunityTemplate(CommunityTemplate tpl) async {
-    final tplRepo = widget.templateRepository;
-    final authVm = widget.authViewModel;
-    if (tplRepo == null || authVm == null) return;
+  void _toggleFavorite(String id) {
+    setState(() {
+      if (!_favoriteIds.add(id)) {
+        _favoriteIds.remove(id);
+      }
+    });
+  }
 
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => CommunityTemplatePreviewScreen(
-          template: tpl,
-          templateRepository: tplRepo,
-          authViewModel: authVm,
-          onAcquired: (acquiredProject, photoCount) {
-            final newDraft = acquiredProject.copyWith(
-              id: 'draft-${DateTime.now().millisecondsSinceEpoch}',
-            );
-            _openEditorWithProject(
-              newDraft,
-              promptPhotoCount: photoCount > 0 ? photoCount : null,
-            );
-          },
-        ),
-      ),
+  void _openAuthOrProfile() {
+    final authVm = widget.authViewModel;
+    if (authVm == null) return;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => authVm.isLoggedIn
+          ? ProfileSheet(authViewModel: authVm)
+          : AuthSheet(authViewModel: authVm),
     );
   }
 
@@ -173,6 +184,31 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Future<void> _openCommunityTemplate(CommunityTemplate tpl) async {
+    final tplRepo = widget.templateRepository;
+    final authVm = widget.authViewModel;
+    if (tplRepo == null || authVm == null) return;
+
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CommunityTemplatePreviewScreen(
+          template: tpl,
+          templateRepository: tplRepo,
+          authViewModel: authVm,
+          onAcquired: (acquiredProject, photoCount) {
+            final newDraft = acquiredProject.copyWith(
+              id: 'draft-${DateTime.now().millisecondsSinceEpoch}',
+            );
+            _openEditorWithProject(
+              newDraft,
+              promptPhotoCount: photoCount > 0 ? photoCount : null,
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   Future<void> _createBlankProject() async {
     final project = CarouselProject(
       id: 'draft-${DateTime.now().millisecondsSinceEpoch}',
@@ -184,524 +220,546 @@ class _HomeScreenState extends State<HomeScreen> {
     await _openEditorWithProject(project);
   }
 
-  void _openAuthOrProfile() {
-    final authVm = widget.authViewModel;
-    if (authVm == null) return;
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (_) => authVm.isLoggedIn
-          ? ProfileSheet(authViewModel: authVm)
-          : AuthSheet(authViewModel: authVm),
-    );
-  }
-
   Future<void> _deleteDraft(String id) async {
     final updated = await widget.projectRepository.deleteDraft(id);
     if (!mounted) return;
     setState(() => _drafts = updated);
   }
 
+  List<CarouselTemplate> _filteredBuiltInTemplates() {
+    Iterable<CarouselTemplate> list = CarouselTemplate.presets;
+    if (_onlyFavorites) {
+      list = list.where((t) => _favoriteIds.contains(t.id));
+    }
+    if (_searchQuery.trim().isNotEmpty) {
+      final q = _searchQuery.trim().toLowerCase();
+      list = list.where(
+        (t) =>
+            t.name.toLowerCase().contains(q) ||
+            t.category.toLowerCase().contains(q) ||
+            t.description.toLowerCase().contains(q),
+      );
+    }
+    if (_selectedChip != 'Untukmu' &&
+        _selectedChip != 'Semua' &&
+        _selectedChip != 'Baru') {
+      list = list.where((t) => t.category == _selectedChip);
+    }
+    return list.toList();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final filteredTemplates = _selectedCategory == 'Semua'
-        ? CarouselTemplate.presets
-        : CarouselTemplate.presets
-              .where((t) => t.category == _selectedCategory)
-              .toList();
+    final allFiltered = _filteredBuiltInTemplates();
 
     return Scaffold(
       backgroundColor: StudioTheme.workspaceBg,
       body: SafeArea(
         child: Stack(
           children: [
-            CustomScrollView(
-              slivers: [
-                // Header
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
+            if (_navIndex == 0)
+              _buildBerandaFeed(allFiltered)
+            else if (_navIndex == 1)
+              _buildTemplatesDirectory(allFiltered)
+            else
+              _buildProjectsView(),
+            // Top floating SCRL header overlay
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: _buildFloatingHeader(),
+            ),
+            // Floating SCRL Bottom Navigation Capsule + Detached '+' Circle Button
+            Positioned(
+              left: 14,
+              right: 14,
+              bottom: 14,
+              child: _buildBottomDock(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFloatingHeader() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            StudioTheme.workspaceBg,
+            StudioTheme.workspaceBg.withValues(alpha: 0.90),
+            StudioTheme.workspaceBg.withValues(alpha: 0.0),
+          ],
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              // Left circular Favorites button
+              _HeaderCircleButton(
+                icon: _onlyFavorites
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+                iconColor: _onlyFavorites
+                    ? const Color(0xFFFF6B81)
+                    : StudioTheme.textPrimary,
+                tooltip: 'Favorit',
+                onTap: () => setState(() => _onlyFavorites = !_onlyFavorites),
+              ),
+              // Center Dekorin Studio Logo + Wordmark
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Image.asset(
+                        'assets/branding/dekorin_logo.png',
+                        width: 24,
+                        height: 24,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    const Text(
+                      'DEKORIN',
+                      style: TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.6,
+                        color: StudioTheme.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // Right circular Search button
+              _HeaderCircleButton(
+                icon: _showSearch ? Icons.close_rounded : Icons.search_rounded,
+                tooltip: 'Cari template',
+                onTap: () {
+                  setState(() {
+                    _showSearch = !_showSearch;
+                    if (!_showSearch) {
+                      _searchController.clear();
+                      _searchQuery = '';
+                    }
+                  });
+                },
+              ),
+            ],
+          ),
+          if (_showSearch) ...[
+            const SizedBox(height: 10),
+            TextField(
+              controller: _searchController,
+              autofocus: true,
+              onChanged: (v) => setState(() => _searchQuery = v),
+              decoration: InputDecoration(
+                hintText: 'Cari template (mis. Plaid, Wedding, Promo)...',
+                prefixIcon: const Icon(
+                  Icons.search_rounded,
+                  size: 19,
+                  color: StudioTheme.textSecondary,
+                ),
+                filled: true,
+                fillColor: StudioTheme.panelBg,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(999),
+                  borderSide: const BorderSide(color: StudioTheme.border),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(999),
+                  borderSide: const BorderSide(color: StudioTheme.border),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(999),
+                  borderSide: const BorderSide(color: StudioTheme.accent),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBerandaFeed(List<CarouselTemplate> filtered) {
+    final latestDraft = _drafts.isNotEmpty ? _drafts.first : null;
+    final topPad = _showSearch ? 118.0 : 64.0;
+
+    final festive = CarouselTemplate.presets
+        .where(
+          (t) =>
+              t.id == 'cozy-plaid-holidays' ||
+              t.id == 'wedding-editorial' ||
+              t.id == 'birthday-scrapbook' ||
+              t.id == 'save-the-date',
+        )
+        .toList();
+    final analog = CarouselTemplate.presets
+        .where(
+          (t) =>
+              t.id == 'recap-2026' ||
+              t.id == 'photo-dump-aesthetic' ||
+              t.id == 'picnic-gingham' ||
+              t.id == 'graph-journal-notes',
+        )
+        .toList();
+    final business = CarouselTemplate.presets
+        .where(
+          (t) =>
+              t.category == 'Bisnis' ||
+              t.category == 'Editorial',
+        )
+        .toList();
+    final travelStory = CarouselTemplate.presets
+        .where(
+          (t) =>
+              t.category == 'Travel' ||
+              t.category == 'Story' ||
+              t.category == 'Dark',
+        )
+        .toList();
+
+    final isFiltering =
+        _selectedChip != 'Untukmu' ||
+        _onlyFavorites ||
+        _searchQuery.trim().isNotEmpty;
+
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(child: SizedBox(height: topPad)),
+        // 2 Horizontal Quick Action Cards: Lanjutkan | Komunitas / Credit
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 62,
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              scrollDirection: Axis.horizontal,
+              children: [
+                _QuickActionCard(
+                  leading: Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: latestDraft != null
+                          ? Color(latestDraft.backgroundColorValue)
+                          : StudioTheme.surfaceBg,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: StudioTheme.border),
+                    ),
+                    child: latestDraft != null
+                        ? const Icon(
+                            Icons.view_carousel_rounded,
+                            size: 20,
+                            color: StudioTheme.textPrimary,
+                          )
+                        : const Icon(
+                            Icons.add_rounded,
+                            size: 22,
+                            color: StudioTheme.accent,
+                          ),
+                  ),
+                  title: latestDraft != null ? 'Lanjutkan' : 'Buat Baru',
+                  subtitle: latestDraft != null
+                      ? '${latestDraft.slideCount} slide · ${latestDraft.layers.length} layer'
+                      : 'Canvas kosong',
+                  onTap: latestDraft != null
+                      ? () => _openEditorWithProject(latestDraft)
+                      : _createBlankProject,
+                ),
+                const SizedBox(width: 10),
+                if (widget.authViewModel != null)
+                  ListenableBuilder(
+                    listenable: widget.authViewModel!,
+                    builder: (context, _) {
+                      final user = widget.authViewModel!.user;
+                      return _QuickActionCard(
+                        leading: Container(
+                          width: 42,
+                          height: 42,
                           decoration: BoxDecoration(
-                            color: Colors.black,
-                            borderRadius: BorderRadius.circular(11),
-                            border: Border.all(
-                              color: StudioTheme.pillBorder,
-                              width: 0.8,
-                            ),
-                          ),
-                          child: ClipRRect(
+                            color: user != null
+                                ? StudioTheme.accentSoft
+                                : StudioTheme.surfaceBg,
                             borderRadius: BorderRadius.circular(10),
-                            child: Image.asset(
-                              'assets/branding/dekorin_logo.png',
-                              fit: BoxFit.cover,
+                            border: Border.all(
+                              color: user != null
+                                  ? StudioTheme.accent.withValues(alpha: 0.45)
+                                  : StudioTheme.border,
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 11),
-                        const Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Dekorin Studio',
-                                style: TextStyle(
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.4,
-                                  color: StudioTheme.textPrimary,
-                                ),
-                              ),
-                              Text(
-                                'Seamless Carousel & Collage',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: StudioTheme.textSecondary,
-                                ),
-                              ),
-                            ],
+                          child: Icon(
+                            user != null
+                                ? Icons.toll_rounded
+                                : Icons.person_outline_rounded,
+                            size: 22,
+                            color: user != null
+                                ? StudioTheme.accent
+                                : StudioTheme.textPrimary,
                           ),
                         ),
-                        if (widget.authViewModel != null)
-                          ListenableBuilder(
-                            listenable: widget.authViewModel!,
-                            builder: (context, _) {
-                              final user = widget.authViewModel!.user;
-                              return InkWell(
-                                onTap: _openAuthOrProfile,
-                                borderRadius: BorderRadius.circular(999),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 7,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: user != null
-                                        ? StudioTheme.accentSoft
-                                        : StudioTheme.panelBg,
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: user != null
-                                          ? StudioTheme.accent.withValues(
-                                              alpha: 0.5,
-                                            )
-                                          : StudioTheme.border,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        user != null
-                                            ? Icons.toll_rounded
-                                            : Icons.person_outline_rounded,
-                                        size: 16,
-                                        color: user != null
-                                            ? StudioTheme.accent
-                                            : StudioTheme.textPrimary,
-                                      ),
-                                      const SizedBox(width: 5),
-                                      Text(
-                                        user != null
-                                            ? '${user.creditBalance}'
-                                            : 'Masuk',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                          color: user != null
-                                              ? StudioTheme.accent
-                                              : StudioTheme.textPrimary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                      ],
+                        title: user != null ? '${user.creditBalance} Credit' : 'Akun Studio',
+                        subtitle: user != null
+                            ? user.displayName
+                            : 'Masuk · +100 credit',
+                        onTap: _openAuthOrProfile,
+                      );
+                    },
+                  ),
+                const SizedBox(width: 10),
+                _QuickActionCard(
+                  leading: Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: StudioTheme.surfaceBg,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: StudioTheme.border),
+                    ),
+                    child: const Icon(
+                      Icons.storefront_outlined,
+                      size: 21,
+                      color: StudioTheme.textPrimary,
                     ),
                   ),
+                  title: 'Komunitas',
+                  subtitle: 'Template kreator',
+                  onTap: () {
+                    setState(() {
+                      _navIndex = 1;
+                      _templateSubTab = 1;
+                    });
+                    if (_communityTemplates.isEmpty && !_isLoadingCommunity) {
+                      _loadCommunityTemplates();
+                    }
+                  },
                 ),
-                // Segmented Tabs: Explore | Draft Saya
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
+              ],
+            ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 16)),
+        // Horizontal Filter Chips Row
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 36,
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              scrollDirection: Axis.horizontal,
+              itemCount: _homeChips.length + 1,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return InkWell(
+                    onTap: () {
+                      setState(() {
+                        _selectedChip = 'Semua';
+                        _onlyFavorites = false;
+                      });
+                    },
+                    borderRadius: BorderRadius.circular(999),
                     child: Container(
-                      padding: const EdgeInsets.all(4),
+                      width: 44,
                       decoration: BoxDecoration(
                         color: StudioTheme.panelBg,
                         borderRadius: BorderRadius.circular(999),
                         border: Border.all(color: StudioTheme.border),
                       ),
-                      child: Row(
-                        children: [
-                          _TabPill(
-                            label: 'Explore',
-                            isActive: _selectedTab == 0,
-                            onTap: () => setState(() => _selectedTab = 0),
-                          ),
-                          _TabPill(
-                            label: 'Komunitas',
-                            isActive: _selectedTab == 1,
-                            onTap: () {
-                              setState(() => _selectedTab = 1);
-                              if (_communityTemplates.isEmpty &&
-                                  !_isLoadingCommunity) {
-                                _loadCommunityTemplates();
-                              }
-                            },
-                          ),
-                          _TabPill(
-                            label: 'Draft (${_drafts.length})',
-                            isActive: _selectedTab == 2,
-                            onTap: () => setState(() => _selectedTab = 2),
-                          ),
-                        ],
+                      child: const Icon(
+                        Icons.tune_rounded,
+                        size: 18,
+                        color: StudioTheme.textPrimary,
                       ),
                     ),
-                  ),
-                ),
-                const SliverToBoxAdapter(child: SizedBox(height: 14)),
-                if (_selectedTab == 0) ...[
-                  // Category filter chips
-                  SliverToBoxAdapter(
-                    child: SizedBox(
-                      height: 34,
-                      child: ListView.separated(
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
-                        scrollDirection: Axis.horizontal,
-                        itemCount: _categories.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 8),
-                        itemBuilder: (context, index) {
-                          final cat = _categories[index];
-                          final isSelected = cat == _selectedCategory;
-                          return InkWell(
-                            onTap: () =>
-                                setState(() => _selectedCategory = cat),
-                            borderRadius: BorderRadius.circular(999),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                              ),
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? StudioTheme.textPrimary
-                                    : StudioTheme.panelBg,
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: isSelected
-                                      ? StudioTheme.textPrimary
-                                      : StudioTheme.border,
-                                ),
-                              ),
-                              child: Text(
-                                cat,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: isSelected
-                                      ? const Color(0xFF121214)
-                                      : StudioTheme.textSecondary,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                  // Featured Spotlight card (when viewing Semua)
-                  if (_selectedCategory == 'Semua' &&
-                      filteredTemplates.isNotEmpty)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
-                        child: _FeaturedTemplateCard(
-                          template: filteredTemplates.first,
-                          onTap: () => _openTemplate(filteredTemplates.first),
-                        ),
-                      ),
-                    ),
-                  // Template Grid
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 100),
-                    sliver: SliverGrid(
-                      delegate: SliverChildBuilderDelegate((context, index) {
-                        final list = _selectedCategory == 'Semua'
-                            ? filteredTemplates.skip(1).toList()
-                            : filteredTemplates;
-                        final template = list[index];
-                        return _HomeTemplateCard(
-                          template: template,
-                          onTap: () => _openTemplate(template),
-                        );
-                      },
-                      childCount: _selectedCategory == 'Semua'
-                          ? (filteredTemplates.length - 1).clamp(0, 999)
-                          : filteredTemplates.length),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            crossAxisSpacing: 12,
-                            mainAxisSpacing: 12,
-                            childAspectRatio: 0.90,
-                          ),
-                    ),
-                  ),
-                ] else if (_selectedTab == 1) ...[
-                  // Community Marketplace filter row
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
-                      child: Row(
-                        children: [
-                          for (final item in const [
-                            ('', 'Semua'),
-                            ('free', 'Gratis'),
-                            ('paid', 'Berbayar'),
-                          ])
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: InkWell(
-                                onTap: () {
-                                  setState(
-                                    () => _communityPriceFilter = item.$1,
-                                  );
-                                  _loadCommunityTemplates();
-                                },
-                                borderRadius: BorderRadius.circular(999),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 7,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: _communityPriceFilter == item.$1
-                                        ? StudioTheme.textPrimary
-                                        : StudioTheme.panelBg,
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: _communityPriceFilter == item.$1
-                                          ? StudioTheme.textPrimary
-                                          : StudioTheme.border,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    item.$2,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: _communityPriceFilter == item.$1
-                                          ? const Color(0xFF121214)
-                                          : StudioTheme.textSecondary,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          const Spacer(),
-                          IconButton(
-                            onPressed: _loadCommunityTemplates,
-                            visualDensity: VisualDensity.compact,
-                            icon: const Icon(
-                              Icons.refresh_rounded,
-                              size: 20,
-                              color: StudioTheme.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 12)),
-                  if (_isLoadingCommunity)
-                    const SliverFillRemaining(
-                      child: Center(
-                        child: CircularProgressIndicator(
-                          color: StudioTheme.accent,
-                        ),
-                      ),
-                    )
-                  else if (_communityError != null)
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: Center(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(32, 0, 32, 80),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.cloud_off_rounded,
-                                size: 42,
-                                color: StudioTheme.textSecondary,
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                _communityError!,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  color: StudioTheme.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              OutlinedButton.icon(
-                                onPressed: _loadCommunityTemplates,
-                                icon: const Icon(
-                                  Icons.refresh_rounded,
-                                  size: 16,
-                                ),
-                                label: const Text('Coba Lagi'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    )
-                  else if (_communityTemplates.isEmpty)
-                    const SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: Center(
-                        child: Padding(
-                          padding: EdgeInsets.only(bottom: 80),
-                          child: Text(
-                            'Belum ada template komunitas.\nJadilah kreator pertama!',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: StudioTheme.textSecondary,
-                            ),
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 100),
-                      sliver: SliverGrid(
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) {
-                            final tpl = _communityTemplates[index];
-                            return _CommunityTemplateCard(
-                              template: tpl,
-                              onTap: () => _openCommunityTemplate(tpl),
-                            );
-                          },
-                          childCount: _communityTemplates.length,
-                        ),
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              crossAxisSpacing: 12,
-                              mainAxisSpacing: 12,
-                              childAspectRatio: 0.78,
-                            ),
-                      ),
-                    ),
-                ] else ...[
-                  // Drafts Tab
-                  if (_isLoadingDrafts)
-                    const SliverFillRemaining(
-                      child: Center(
-                        child: CircularProgressIndicator(
-                          color: StudioTheme.accent,
-                        ),
-                      ),
-                    )
-                  else if (_drafts.isEmpty)
-                    const SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: Center(
-                        child: Padding(
-                          padding: EdgeInsets.only(bottom: 80),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.layers_outlined,
-                                size: 44,
-                                color: StudioTheme.textSecondary,
-                              ),
-                              SizedBox(height: 10),
-                              Text(
-                                'Belum ada draft tersimpan',
-                                style: TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: StudioTheme.textPrimary,
-                                ),
-                              ),
-                              SizedBox(height: 4),
-                              Text(
-                                'Pilih template di Explore atau buat canvas baru.',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: StudioTheme.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 100),
-                      sliver: SliverList.separated(
-                        itemCount: _drafts.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
-                        itemBuilder: (context, index) {
-                          final draft = _drafts[index];
-                          return _HomeDraftCard(
-                            draft: draft,
-                            onTap: () => _openEditorWithProject(draft),
-                            onDelete: () => _deleteDraft(draft.id),
-                          );
-                        },
-                      ),
-                    ),
-                ],
-              ],
-            ),
-            // Floating bottom CTA pill
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 18,
-              child: Center(
-                child: FilledButton.icon(
-                  onPressed: _createBlankProject,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: StudioTheme.textPrimary,
-                    foregroundColor: const Color(0xFF121214),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 22,
-                      vertical: 13,
-                    ),
-                    elevation: 10,
-                    shadowColor: Colors.black87,
-                    shape: RoundedRectangleBorder(
+                  );
+                }
+
+                final chip = _homeChips[index - 1];
+                final isActive = chip == _selectedChip;
+                return InkWell(
+                  onTap: () => setState(() => _selectedChip = chip),
+                  borderRadius: BorderRadius.circular(999),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: isActive ? Colors.white : StudioTheme.panelBg,
                       borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: isActive ? Colors.white : StudioTheme.border,
+                      ),
+                    ),
+                    child: Text(
+                      chip,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: isActive
+                            ? const Color(0xFF121214)
+                            : StudioTheme.textPrimary,
+                      ),
                     ),
                   ),
-                  icon: const Icon(Icons.add_rounded, size: 20),
-                  label: const Text(
-                    'Buat Baru',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
+                );
+              },
+            ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 18)),
+        if (isFiltering) ...[
+          if (filtered.isEmpty)
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: 100),
+                  child: Text(
+                    'Tidak ada template yang cocok.',
+                    style: TextStyle(color: StudioTheme.textSecondary),
                   ),
                 ),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 110),
+              sliver: SliverGrid(
+                delegate: SliverChildBuilderDelegate(
+                  (context, i) {
+                    final tpl = filtered[i];
+                    return _ScrlTemplateCard(
+                      template: tpl,
+                      isFavorite: _favoriteIds.contains(tpl.id),
+                      onFavoriteTap: () => _toggleFavorite(tpl.id),
+                      onTap: () => _openTemplate(tpl),
+                    );
+                  },
+                  childCount: filtered.length,
+                ),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                  childAspectRatio: 0.74,
+                ),
+              ),
+            ),
+        ] else ...[
+          _buildCarouselSection(
+            title: 'Musim Perayaan',
+            subtitle: 'Momen yang layak dibagikan',
+            templates: festive,
+            onSeeAll: () => setState(() => _selectedChip = 'Recap'),
+          ),
+          _buildCarouselSection(
+            title: 'Recap: Analog',
+            subtitle: 'Gaya polaroid, gingham & kertas grid',
+            templates: analog,
+            onSeeAll: () => setState(() => _selectedChip = 'Scrapbook'),
+          ),
+          _buildCarouselSection(
+            title: 'Bisnis & Editorial',
+            subtitle: 'Promo, katalog produk & edukasi',
+            templates: business,
+            onSeeAll: () => setState(() => _selectedChip = 'Bisnis'),
+          ),
+          _buildCarouselSection(
+            title: 'Story & Travel',
+            subtitle: 'Cerita vertikal & nuansa sinematik',
+            templates: travelStory,
+            onSeeAll: () => setState(() => _selectedChip = 'Story'),
+          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 105)),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildCarouselSection({
+    required String title,
+    required String subtitle,
+    required List<CarouselTemplate> templates,
+    required VoidCallback onSeeAll,
+  }) {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            InkWell(
+              onTap: onSeeAll,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.3,
+                              color: StudioTheme.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: StudioTheme.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: StudioTheme.textSecondary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 236,
+              child: ListView.separated(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                scrollDirection: Axis.horizontal,
+                itemCount: templates.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 10),
+                itemBuilder: (context, index) {
+                  final tpl = templates[index];
+                  return SizedBox(
+                    width: 170,
+                    child: _ScrlTemplateCard(
+                      template: tpl,
+                      isFavorite: _favoriteIds.contains(tpl.id),
+                      onFavoriteTap: () => _toggleFavorite(tpl.id),
+                      onTap: () => _openTemplate(tpl),
+                    ),
+                  );
+                },
               ),
             ),
           ],
@@ -709,10 +767,512 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  Widget _buildTemplatesDirectory(List<CarouselTemplate> filtered) {
+    final topPad = _showSearch ? 118.0 : 64.0;
+
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(child: SizedBox(height: topPad)),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: StudioTheme.panelBg,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: StudioTheme.border),
+              ),
+              child: Row(
+                children: [
+                  _SubTabPill(
+                    label: 'Bawaan (${CarouselTemplate.presets.length})',
+                    isActive: _templateSubTab == 0,
+                    onTap: () => setState(() => _templateSubTab = 0),
+                  ),
+                  _SubTabPill(
+                    label: 'Komunitas',
+                    isActive: _templateSubTab == 1,
+                    onTap: () {
+                      setState(() => _templateSubTab = 1);
+                      if (_communityTemplates.isEmpty && !_isLoadingCommunity) {
+                        _loadCommunityTemplates();
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (_templateSubTab == 0)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 110),
+            sliver: SliverGrid(
+              delegate: SliverChildBuilderDelegate(
+                (context, i) {
+                  final tpl = filtered[i];
+                  return _ScrlTemplateCard(
+                    template: tpl,
+                    isFavorite: _favoriteIds.contains(tpl.id),
+                    onFavoriteTap: () => _toggleFavorite(tpl.id),
+                    onTap: () => _openTemplate(tpl),
+                  );
+                },
+                childCount: filtered.length,
+              ),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                childAspectRatio: 0.74,
+              ),
+            ),
+          )
+        else ...[
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+              child: Row(
+                children: [
+                  for (final item in const [
+                    ('', 'Semua'),
+                    ('free', 'Gratis'),
+                    ('paid', 'Berbayar'),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: InkWell(
+                        onTap: () {
+                          setState(() => _communityPriceFilter = item.$1);
+                          _loadCommunityTemplates();
+                        },
+                        borderRadius: BorderRadius.circular(999),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _communityPriceFilter == item.$1
+                                ? Colors.white
+                                : StudioTheme.panelBg,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: _communityPriceFilter == item.$1
+                                  ? Colors.white
+                                  : StudioTheme.border,
+                            ),
+                          ),
+                          child: Text(
+                            item.$2,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: _communityPriceFilter == item.$1
+                                  ? const Color(0xFF121214)
+                                  : StudioTheme.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  const Spacer(),
+                  IconButton(
+                    onPressed: _loadCommunityTemplates,
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(
+                      Icons.refresh_rounded,
+                      size: 20,
+                      color: StudioTheme.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_isLoadingCommunity)
+            const SliverFillRemaining(
+              child: Center(
+                child: CircularProgressIndicator(color: StudioTheme.accent),
+              ),
+            )
+          else if (_communityError != null)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(32, 0, 32, 100),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.cloud_off_rounded,
+                        size: 40,
+                        color: StudioTheme.textSecondary,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        _communityError!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: StudioTheme.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: _loadCommunityTemplates,
+                        icon: const Icon(Icons.refresh_rounded, size: 16),
+                        label: const Text('Coba Lagi'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          else if (_communityTemplates.isEmpty)
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: 100),
+                  child: Text(
+                    'Belum ada template komunitas.\nPublish kreasimu dari editor!',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: StudioTheme.textSecondary),
+                  ),
+                ),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 110),
+              sliver: SliverGrid(
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) {
+                    final tpl = _communityTemplates[index];
+                    return _CommunityTemplateCard(
+                      template: tpl,
+                      onTap: () => _openCommunityTemplate(tpl),
+                    );
+                  },
+                  childCount: _communityTemplates.length,
+                ),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                  childAspectRatio: 0.74,
+                ),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildProjectsView() {
+    final topPad = _showSearch ? 118.0 : 68.0;
+
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(child: SizedBox(height: topPad)),
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Text(
+              'Proyek Saya',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: StudioTheme.textPrimary,
+              ),
+            ),
+          ),
+        ),
+        if (_isLoadingDrafts)
+          const SliverFillRemaining(
+            child: Center(
+              child: CircularProgressIndicator(color: StudioTheme.accent),
+            ),
+          )
+        else if (_drafts.isEmpty)
+          const SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(
+              child: Padding(
+                padding: EdgeInsets.only(bottom: 100),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.folder_open_rounded,
+                      size: 46,
+                      color: StudioTheme.textSecondary,
+                    ),
+                    SizedBox(height: 10),
+                    Text(
+                      'Belum ada proyek tersimpan',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: StudioTheme.textPrimary,
+                      ),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      'Ketuk + di kanan bawah untuk membuat carousel baru.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: StudioTheme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        else
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 110),
+            sliver: SliverList.separated(
+              itemCount: _drafts.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final draft = _drafts[index];
+                return _HomeDraftCard(
+                  draft: draft,
+                  onTap: () => _openEditorWithProject(draft),
+                  onDelete: () => _deleteDraft(draft.id),
+                );
+              },
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildBottomDock() {
+    return Row(
+      children: [
+        Expanded(
+          child: Container(
+            height: 60,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xE81C1D22),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: StudioTheme.pillBorder, width: 0.7),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x99000000),
+                  blurRadius: 24,
+                  offset: Offset(0, 10),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                _NavDockItem(
+                  icon: Icons.home_rounded,
+                  label: 'Beranda',
+                  isActive: _navIndex == 0,
+                  onTap: () => setState(() => _navIndex = 0),
+                ),
+                _NavDockItem(
+                  icon: Icons.grid_view_rounded,
+                  label: 'Template',
+                  isActive: _navIndex == 1,
+                  onTap: () => setState(() => _navIndex = 1),
+                ),
+                _NavDockItem(
+                  icon: Icons.folder_outlined,
+                  label: 'Proyek',
+                  isActive: _navIndex == 2,
+                  onTap: () => setState(() => _navIndex = 2),
+                ),
+                _NavDockItem(
+                  icon: Icons.person_outline_rounded,
+                  label: 'Profil',
+                  isActive: false,
+                  onTap: _openAuthOrProfile,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Material(
+          color: const Color(0xE81C1D22),
+          shape: const CircleBorder(
+            side: BorderSide(color: StudioTheme.pillBorder, width: 0.7),
+          ),
+          elevation: 10,
+          shadowColor: Colors.black87,
+          child: InkWell(
+            onTap: _createBlankProject,
+            customBorder: const CircleBorder(),
+            child: const SizedBox(
+              width: 60,
+              height: 60,
+              child: Icon(Icons.add_rounded, size: 28, color: Colors.white),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
-class _TabPill extends StatelessWidget {
-  const _TabPill({
+class _HeaderCircleButton extends StatelessWidget {
+  const _HeaderCircleButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    this.iconColor = StudioTheme.textPrimary,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: StudioTheme.pillBg,
+        shape: const CircleBorder(
+          side: BorderSide(color: StudioTheme.pillBorder, width: 0.7),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Icon(icon, size: 22, color: iconColor),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickActionCard extends StatelessWidget {
+  const _QuickActionCard({
+    required this.leading,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final Widget leading;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: StudioTheme.panelBg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: StudioTheme.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            leading,
+            const SizedBox(width: 10),
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: StudioTheme.textPrimary,
+                  ),
+                ),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: StudioTheme.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(width: 8),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NavDockItem extends StatelessWidget {
+  const _NavDockItem({
+    required this.icon,
+    required this.label,
+    required this.isActive,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool isActive;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          height: 48,
+          decoration: BoxDecoration(
+            color: isActive ? const Color(0x30FFFFFF) : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 20,
+                color: isActive ? Colors.white : StudioTheme.textSecondary,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                  color: isActive ? Colors.white : StudioTheme.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SubTabPill extends StatelessWidget {
+  const _SubTabPill({
     required this.label,
     required this.isActive,
     required this.onTap,
@@ -752,10 +1312,18 @@ class _TabPill extends StatelessWidget {
   }
 }
 
-class _FeaturedTemplateCard extends StatelessWidget {
-  const _FeaturedTemplateCard({required this.template, required this.onTap});
+/// Full-bleed SCRL-style template card with heart toggle and overlaid photo/slide pills.
+class _ScrlTemplateCard extends StatelessWidget {
+  const _ScrlTemplateCard({
+    required this.template,
+    required this.isFavorite,
+    required this.onFavoriteTap,
+    required this.onTap,
+  });
 
   final CarouselTemplate template;
+  final bool isFavorite;
+  final VoidCallback onFavoriteTap;
   final VoidCallback onTap;
 
   @override
@@ -764,246 +1332,204 @@ class _FeaturedTemplateCard extends StatelessWidget {
         .where((l) => l.isAssetImage)
         .map((l) => l.assetPath)
         .toList();
+    final pattern = StudioBackgroundPattern.fromKey(
+      template.backgroundPatternKey,
+    );
+    final grad = StudioBackgroundGradient.fromKey(
+      template.backgroundGradientKey,
+    );
 
-    return InkWell(
+    return GestureDetector(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: StudioTheme.panelBg,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: StudioTheme.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: Container(
-                height: 150,
-                width: double.infinity,
-                color: Color(template.backgroundColorValue),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (template.backgroundPatternKey != 'none')
-                      CustomPaint(
-                        painter: BackgroundPatternPainter(
-                          pattern: StudioBackgroundPattern.fromKey(
-                            template.backgroundPatternKey,
-                          ),
-                          scale: 0.55,
-                        ),
-                      ),
-                    Row(
-                      children: List.generate(3, (i) {
-                        final asset = samples.isNotEmpty
-                            ? samples[i % samples.length]
-                            : null;
-                        return Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.all(6),
-                            child: Transform.rotate(
-                              angle: i == 0 ? -0.05 : (i == 1 ? 0.04 : -0.03),
-                              child: Container(
-                                padding: const EdgeInsets.all(4),
-                                decoration: const BoxDecoration(
-                                  color: Color(0xFFFCFBF7),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Color(0x33000000),
-                                      blurRadius: 8,
-                                      offset: Offset(0, 3),
-                                    ),
-                                  ],
-                                ),
-                                child: asset != null
-                                    ? Image.asset(asset, fit: BoxFit.cover)
-                                    : const ColoredBox(
-                                        color: Color(0xFFD5D4D8),
-                                      ),
-                              ),
-                            ),
-                          ),
-                        );
-                      }),
-                    ),
-                  ],
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Color(template.backgroundColorValue),
+            gradient: grad != StudioBackgroundGradient.none
+                ? LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(grad.startColor), Color(grad.endColor)],
+                  )
+                : null,
+          ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (pattern != StudioBackgroundPattern.none)
+                CustomPaint(
+                  painter: BackgroundPatternPainter(
+                    pattern: pattern,
+                    scale: 0.65,
+                  ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              // Real photo collage preview inside card
+              if (samples.length >= 2)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 14, 10, 32),
+                  child: Stack(
                     children: [
-                      const Text(
-                        'UNGGULAN',
-                        style: TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.0,
-                          color: StudioTheme.accent,
+                      Positioned(
+                        top: 4,
+                        left: 4,
+                        width: 90,
+                        height: 112,
+                        child: Transform.rotate(
+                          angle: -0.07,
+                          child: _CardPolaroid(asset: samples[0]),
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        template.name,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: StudioTheme.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${template.aspectRatio.label} · ${template.slideCount} slide · ${template.photoCount} foto',
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: StudioTheme.textSecondary,
+                      Positioned(
+                        bottom: 4,
+                        right: 4,
+                        width: 96,
+                        height: 116,
+                        child: Transform.rotate(
+                          angle: 0.06,
+                          child: _CardPolaroid(asset: samples[1]),
                         ),
                       ),
                     ],
                   ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: StudioTheme.accent,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: const Text(
-                    'Gunakan',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF181410),
+                )
+              else if (samples.length == 1)
+                Image.asset(samples.first, fit: BoxFit.cover)
+              else
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Text(
+                      template.name,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: Color(template.accentColorValue),
+                      ),
                     ),
                   ),
                 ),
-              ],
-            ),
-          ],
+              // Bottom vignette for crisp pills
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 54,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.transparent, Color(0x66000000)],
+                    ),
+                  ),
+                ),
+              ),
+              // Top-right favorite heart
+              Positioned(
+                top: 8,
+                right: 8,
+                child: GestureDetector(
+                  onTap: onFavoriteTap,
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: const BoxDecoration(
+                      color: Color(0x8832343A),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      isFavorite
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                      size: 16,
+                      color: isFavorite
+                          ? const Color(0xFFFF6B81)
+                          : Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+              // Bottom-left photo + slide count pills
+              Positioned(
+                left: 8,
+                bottom: 8,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _OverlayPill(
+                      icon: Icons.photo_outlined,
+                      label: '${template.photoCount}',
+                    ),
+                    const SizedBox(width: 5),
+                    _OverlayPill(
+                      icon: Icons.view_carousel_outlined,
+                      label: '${template.slideCount}',
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _HomeTemplateCard extends StatelessWidget {
-  const _HomeTemplateCard({required this.template, required this.onTap});
+class _CardPolaroid extends StatelessWidget {
+  const _CardPolaroid({required this.asset});
 
-  final CarouselTemplate template;
-  final VoidCallback onTap;
+  final String asset;
 
   @override
   Widget build(BuildContext context) {
-    final samples = template.layers
-        .where((l) => l.isAssetImage)
-        .map((l) => l.assetPath)
-        .toList();
-    final bgColor = Color(template.backgroundColorValue);
-    final accentColor = Color(template.accentColorValue);
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: const BoxDecoration(
+        color: Color(0xFFFCFBF7),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x3D000000),
+            blurRadius: 8,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Image.asset(asset, fit: BoxFit.cover),
+    );
+  }
+}
 
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: StudioTheme.panelBg,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: StudioTheme.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  width: double.infinity,
-                  color: bgColor,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (template.backgroundPatternKey != 'none')
-                        CustomPaint(
-                          painter: BackgroundPatternPainter(
-                            pattern: StudioBackgroundPattern.fromKey(
-                              template.backgroundPatternKey,
-                            ),
-                            scale: 0.45,
-                          ),
-                        ),
-                      if (samples.isNotEmpty)
-                        Row(
-                          children: List.generate(2, (i) {
-                            final asset = samples[i % samples.length];
-                            return Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.all(5),
-                                child: Transform.rotate(
-                                  angle: i.isEven ? -0.04 : 0.04,
-                                  child: Container(
-                                    padding: const EdgeInsets.all(3),
-                                    color: const Color(0xFFFCFBF7),
-                                    child: Image.asset(
-                                      asset,
-                                      fit: BoxFit.cover,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            );
-                          }),
-                        )
-                      else
-                        Center(
-                          child: Container(
-                            width: 44,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: accentColor,
-                              borderRadius: BorderRadius.circular(99),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
+class _OverlayPill extends StatelessWidget {
+  const _OverlayPill({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3.5),
+      decoration: BoxDecoration(
+        color: const Color(0x9932343A),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 11.5, color: Colors.white),
+          const SizedBox(width: 3),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
             ),
-            const SizedBox(height: 9),
-            Text(
-              template.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: StudioTheme.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              '${template.aspectRatio.label} · ${template.slideCount} slide'
-              '${template.photoCount > 0 ? ' · ${template.photoCount} foto' : ''}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 10.5,
-                color: StudioTheme.textSecondary,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -1054,7 +1580,6 @@ class _CommunityTemplateCard extends StatelessWidget {
                     ),
                   ),
                 ),
-              // Subtle bottom gradient
               const Positioned(
                 left: 0,
                 right: 0,
@@ -1070,7 +1595,6 @@ class _CommunityTemplateCard extends StatelessWidget {
                   ),
                 ),
               ),
-              // Price pill top-left
               Positioned(
                 top: 8,
                 left: 8,
@@ -1112,7 +1636,6 @@ class _CommunityTemplateCard extends StatelessWidget {
                   ),
                 ),
               ),
-              // Title & stats bottom
               Positioned(
                 left: 10,
                 right: 10,
