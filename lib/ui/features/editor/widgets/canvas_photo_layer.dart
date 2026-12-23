@@ -104,90 +104,113 @@ class _CanvasPhotoLayerState extends State<CanvasPhotoLayer> {
   @override
   Widget build(BuildContext context) {
     final layer = widget.layer;
-    final left = layer.x - layer.width / 2;
-    final top = layer.y - layer.height / 2;
+    final safeScale = layer.scale.clamp(0.4, 3.0);
+    // Reserve hit-test bleed inside Positioned so corner handles receive 100% of touches.
+    final handleBleed = widget.isSelected ? 26.0 / safeScale : 0.0;
+    final left = layer.x - layer.width / 2 - handleBleed;
+    final top = layer.y - layer.height / 2 - handleBleed;
 
     return Positioned(
       left: left,
       top: top,
-      width: layer.width,
-      height: layer.height,
+      width: layer.width + handleBleed * 2,
+      height: layer.height + handleBleed * 2,
       child: IgnorePointer(
         ignoring: layer.isLocked,
         child: Transform.rotate(
           angle: layer.rotation,
           child: Transform.scale(
             scale: layer.scale,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: layer.isPlaceholder && widget.onPlaceholderTap != null
-                  ? widget.onPlaceholderTap
-                  : widget.onSelect,
-              onScaleStart: _handleScaleStart,
-              onScaleUpdate: _handleScaleUpdate,
-              onScaleEnd: _handleScaleEnd,
-              child: Stack(
-                clipBehavior: Clip.none,
-                fit: StackFit.expand,
-                children: [
-                  Opacity(
-                    opacity: layer.opacity,
-                    child: layer.isText
-                        ? _TextLayerContent(layer: layer)
-                        : layer.isSticker
-                        ? CustomPaint(
-                            painter: StickerPainter(
-                              sticker: StudioSticker.fromKey(layer.stickerKey),
-                            ),
-                          )
-                        : _PhotoLayerContent(layer: layer),
-                  ),
-                  if (widget.isSelected) ...[
-                    IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                            color: StudioTheme.accent,
-                            width: 2 / layer.scale.clamp(0.4, 3.0),
-                          ),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                // Inner content area with its own drag/scale/rotate gesture detector
+                Positioned(
+                  left: handleBleed,
+                  top: handleBleed,
+                  width: layer.width,
+                  height: layer.height,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap:
+                        layer.isPlaceholder && widget.onPlaceholderTap != null
+                        ? widget.onPlaceholderTap
+                        : widget.onSelect,
+                    onScaleStart: _handleScaleStart,
+                    onScaleUpdate: _handleScaleUpdate,
+                    onScaleEnd: _handleScaleEnd,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Opacity(
+                          opacity: layer.opacity,
+                          child: layer.isText
+                              ? _TextLayerContent(layer: layer)
+                              : layer.isSticker
+                              ? CustomPaint(
+                                  painter: StickerPainter(
+                                    sticker: StudioSticker.fromKey(
+                                      layer.stickerKey,
+                                    ),
+                                  ),
+                                )
+                              : _PhotoLayerContent(layer: layer),
                         ),
-                      ),
+                        if (widget.isSelected)
+                          IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                border: Border.all(
+                                  color: StudioTheme.accent,
+                                  width: 2 / safeScale,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                    _SelectionCornerHandle(
-                      alignment: Alignment.topLeft,
-                      scale: layer.scale,
-                      onDragStart: () => widget.onInteractionChanged(true),
-                      onDragUpdate: (d) =>
-                          _handleCornerDragUpdate(Alignment.topLeft, d),
-                      onDragEnd: () => widget.onInteractionChanged(false),
-                    ),
-                    _SelectionCornerHandle(
-                      alignment: Alignment.topRight,
-                      scale: layer.scale,
-                      onDragStart: () => widget.onInteractionChanged(true),
-                      onDragUpdate: (d) =>
-                          _handleCornerDragUpdate(Alignment.topRight, d),
-                      onDragEnd: () => widget.onInteractionChanged(false),
-                    ),
-                    _SelectionCornerHandle(
-                      alignment: Alignment.bottomLeft,
-                      scale: layer.scale,
-                      onDragStart: () => widget.onInteractionChanged(true),
-                      onDragUpdate: (d) =>
-                          _handleCornerDragUpdate(Alignment.bottomLeft, d),
-                      onDragEnd: () => widget.onInteractionChanged(false),
-                    ),
-                    _SelectionCornerHandle(
-                      alignment: Alignment.bottomRight,
-                      scale: layer.scale,
-                      onDragStart: () => widget.onInteractionChanged(true),
-                      onDragUpdate: (d) =>
-                          _handleCornerDragUpdate(Alignment.bottomRight, d),
-                      onDragEnd: () => widget.onInteractionChanged(false),
-                    ),
-                  ],
+                  ),
+                ),
+                // Corner resize handles positioned fully inside hit-test bounds (no arena conflict!)
+                if (widget.isSelected) ...[
+                  _SelectionCornerHandle(
+                    alignment: Alignment.topLeft,
+                    scale: layer.scale,
+                    bleed: handleBleed,
+                    onDragStart: () => widget.onInteractionChanged(true),
+                    onDragUpdate: (d) =>
+                        _handleCornerDragUpdate(Alignment.topLeft, d),
+                    onDragEnd: () => widget.onInteractionChanged(false),
+                  ),
+                  _SelectionCornerHandle(
+                    alignment: Alignment.topRight,
+                    scale: layer.scale,
+                    bleed: handleBleed,
+                    onDragStart: () => widget.onInteractionChanged(true),
+                    onDragUpdate: (d) =>
+                        _handleCornerDragUpdate(Alignment.topRight, d),
+                    onDragEnd: () => widget.onInteractionChanged(false),
+                  ),
+                  _SelectionCornerHandle(
+                    alignment: Alignment.bottomLeft,
+                    scale: layer.scale,
+                    bleed: handleBleed,
+                    onDragStart: () => widget.onInteractionChanged(true),
+                    onDragUpdate: (d) =>
+                        _handleCornerDragUpdate(Alignment.bottomLeft, d),
+                    onDragEnd: () => widget.onInteractionChanged(false),
+                  ),
+                  _SelectionCornerHandle(
+                    alignment: Alignment.bottomRight,
+                    scale: layer.scale,
+                    bleed: handleBleed,
+                    onDragStart: () => widget.onInteractionChanged(true),
+                    onDragUpdate: (d) =>
+                        _handleCornerDragUpdate(Alignment.bottomRight, d),
+                    onDragEnd: () => widget.onInteractionChanged(false),
+                  ),
                 ],
-              ),
+              ],
             ),
           ),
         ),
@@ -336,6 +359,7 @@ class _SelectionCornerHandle extends StatelessWidget {
   const _SelectionCornerHandle({
     required this.alignment,
     required this.scale,
+    required this.bleed,
     required this.onDragStart,
     required this.onDragUpdate,
     required this.onDragEnd,
@@ -343,6 +367,7 @@ class _SelectionCornerHandle extends StatelessWidget {
 
   final Alignment alignment;
   final double scale;
+  final double bleed;
   final VoidCallback onDragStart;
   final ValueChanged<DragUpdateDetails> onDragUpdate;
   final VoidCallback onDragEnd;
@@ -350,35 +375,39 @@ class _SelectionCornerHandle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final safeScale = scale.clamp(0.4, 3.0);
-    final hitSize = 30 / safeScale;
-    final visualSize = 12 / safeScale;
-    final offset = -hitSize / 2;
+    final hitSize = bleed * 2;
+    final visualSize = 15 / safeScale;
 
     return Positioned(
-      left: alignment.x < 0 ? offset : null,
-      right: alignment.x > 0 ? offset : null,
-      top: alignment.y < 0 ? offset : null,
-      bottom: alignment.y > 0 ? offset : null,
+      left: alignment.x < 0 ? 0 : null,
+      right: alignment.x > 0 ? 0 : null,
+      top: alignment.y < 0 ? 0 : null,
+      bottom: alignment.y > 0 ? 0 : null,
+      width: hitSize,
+      height: hitSize,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onPanStart: (_) => onDragStart(),
         onPanUpdate: onDragUpdate,
         onPanEnd: (_) => onDragEnd(),
-        child: SizedBox(
-          width: hitSize,
-          height: hitSize,
-          child: Center(
-            child: Container(
-              width: visualSize,
-              height: visualSize,
-              decoration: BoxDecoration(
-                color: StudioTheme.accent,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: const Color(0xFF181410),
-                  width: 1.6 / safeScale,
-                ),
+        child: Center(
+          child: Container(
+            width: visualSize,
+            height: visualSize,
+            decoration: BoxDecoration(
+              color: StudioTheme.accent,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: Colors.white,
+                width: 2 / safeScale,
               ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x88000000),
+                  blurRadius: 6,
+                  offset: Offset(0, 2),
+                ),
+              ],
             ),
           ),
         ),
