@@ -68,8 +68,8 @@ class SeamlessCanvas extends StatelessWidget {
           InteractiveViewer(
             transformationController: transformationController,
             constrained: false,
-            boundaryMargin: const EdgeInsets.all(600),
-            minScale: 0.25,
+            boundaryMargin: const EdgeInsets.all(double.infinity),
+            minScale: 0.2,
             maxScale: 3.0,
             panEnabled: !isLayerInteracting,
             scaleEnabled: !isLayerInteracting,

@@ -91,8 +91,28 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   void _syncZoomScale() {
-    final scale = _transformationController.value.getMaxScaleOnAxis();
+    final matrix = _transformationController.value;
+    final scale = matrix.getMaxScaleOnAxis();
     widget.viewModel.updateZoomScale(scale);
+
+    // Keep the seamless canvas centered vertically when zoomed out smaller than viewport.
+    if (!_viewportSize.isEmpty) {
+      final project = widget.viewModel.project;
+      final boardHeight =
+          project.totalCanvasHeight +
+          SeamlessCanvas.headerOffset +
+          SeamlessCanvas.canvasPadding * 2;
+      final scaledHeight = boardHeight * scale;
+      if (scaledHeight < _viewportSize.height) {
+        final targetY = (_viewportSize.height - scaledHeight) / 2;
+        final currentY = matrix.storage[13];
+        if ((currentY - targetY).abs() > 0.5) {
+          final updated = matrix.clone();
+          updated.storage[13] = targetY;
+          _transformationController.value = updated;
+        }
+      }
+    }
   }
 
   void _animateToMatrix(Matrix4 target) {
