@@ -25,6 +25,9 @@ class _HomeScreenState extends State<HomeScreen> {
     'Scrapbook',
     'Travel',
     'Editorial',
+    'Bisnis',
+    'Wedding',
+    'Story',
     'Dark',
   ];
 

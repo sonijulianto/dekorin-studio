@@ -589,6 +589,7 @@ class EditorViewModel extends ChangeNotifier {
       aspectRatio: template.aspectRatio,
       slideCount: template.slideCount,
       backgroundColorValue: template.backgroundColorValue,
+      backgroundGradientKey: template.backgroundGradientKey,
       layers: freshLayers,
     );
     _activeSlideIndex = 0;
