@@ -24,7 +24,7 @@ class ApiClient {
   /// Override at build time with `--dart-define=API_BASE_URL=https://api.domain.com`.
   static const String defaultBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://localhost:8080',
+    defaultValue: 'http://103.150.191.59:8081',
   );
 
   final String baseUrl;

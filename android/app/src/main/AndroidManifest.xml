@@ -4,6 +4,7 @@
         android:maxSdkVersion="28" />
     <application
         android:label="Dekorin Studio"
+        android:usesCleartextTraffic="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

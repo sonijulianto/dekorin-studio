@@ -30,6 +30,11 @@
 	<string>Dekorin Studio memerlukan akses galeri untuk menambahkan foto ke canvas carousel Anda.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Dekorin Studio memerlukan izin menyimpan slide carousel hasil export ke galeri Anda.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
