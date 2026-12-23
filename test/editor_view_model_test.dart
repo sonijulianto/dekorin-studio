@@ -393,5 +393,24 @@ void main() {
       expect(vm.selectedLayer!.hasFrame, isTrue);
       expect(vm.selectedLayer!.framePadding, 16.0);
     });
+
+    test('sets seamless background pattern and preserves it in JSON', () {
+      final vm = EditorViewModel();
+      final tartan = CarouselTemplate.presets.firstWhere(
+        (t) => t.id == 'cozy-plaid-holidays',
+      );
+
+      vm.applyTemplate(tartan);
+      expect(
+        vm.project.backgroundPattern,
+        StudioBackgroundPattern.tartanBurgundy,
+      );
+
+      final restored = CarouselProject.fromJson(vm.project.toJson());
+      expect(
+        restored.backgroundPattern,
+        StudioBackgroundPattern.tartanBurgundy,
+      );
+    });
   });
 }

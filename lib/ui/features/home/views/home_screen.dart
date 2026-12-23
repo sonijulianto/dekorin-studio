@@ -7,6 +7,7 @@ import '../../../../domain/models/carousel_template.dart';
 import '../../../core/studio_theme.dart';
 import '../../editor/view_models/editor_view_model.dart';
 import '../../editor/views/editor_screen.dart';
+import '../../editor/widgets/background_pattern_painter.dart';
 import 'template_preview_screen.dart';
 
 /// SCRL-style Home & Explore Templates gallery hosting templates and saved drafts.
@@ -91,6 +92,7 @@ class _HomeScreenState extends State<HomeScreen> {
               slideCount: chosen.slideCount,
               backgroundColorValue: chosen.backgroundColorValue,
               backgroundGradientKey: chosen.backgroundGradientKey,
+              backgroundPatternKey: chosen.backgroundPatternKey,
             );
             _openEditorWithProject(project, templateToApply: chosen);
           },
@@ -476,36 +478,52 @@ class _FeaturedTemplateCard extends StatelessWidget {
                 height: 150,
                 width: double.infinity,
                 color: Color(template.backgroundColorValue),
-                child: Row(
-                  children: List.generate(3, (i) {
-                    final asset = samples.isNotEmpty
-                        ? samples[i % samples.length]
-                        : null;
-                    return Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: Transform.rotate(
-                          angle: i == 0 ? -0.04 : (i == 1 ? 0.03 : -0.025),
-                          child: Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: const BoxDecoration(
-                              color: Color(0xFFFCFBF7),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Color(0x22000000),
-                                  blurRadius: 8,
-                                  offset: Offset(0, 3),
-                                ),
-                              ],
-                            ),
-                            child: asset != null
-                                ? Image.asset(asset, fit: BoxFit.cover)
-                                : const ColoredBox(color: Color(0xFFD5D4D8)),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (template.backgroundPatternKey != 'none')
+                      CustomPaint(
+                        painter: BackgroundPatternPainter(
+                          pattern: StudioBackgroundPattern.fromKey(
+                            template.backgroundPatternKey,
                           ),
+                          scale: 0.55,
                         ),
                       ),
-                    );
-                  }),
+                    Row(
+                      children: List.generate(3, (i) {
+                        final asset = samples.isNotEmpty
+                            ? samples[i % samples.length]
+                            : null;
+                        return Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: Transform.rotate(
+                              angle: i == 0 ? -0.05 : (i == 1 ? 0.04 : -0.03),
+                              child: Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFFCFBF7),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Color(0x33000000),
+                                      blurRadius: 8,
+                                      offset: Offset(0, 3),
+                                    ),
+                                  ],
+                                ),
+                                child: asset != null
+                                    ? Image.asset(asset, fit: BoxFit.cover)
+                                    : const ColoredBox(
+                                        color: Color(0xFFD5D4D8),
+                                      ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -606,8 +624,20 @@ class _HomeTemplateCard extends StatelessWidget {
                 child: Container(
                   width: double.infinity,
                   color: bgColor,
-                  child: samples.isNotEmpty
-                      ? Row(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (template.backgroundPatternKey != 'none')
+                        CustomPaint(
+                          painter: BackgroundPatternPainter(
+                            pattern: StudioBackgroundPattern.fromKey(
+                              template.backgroundPatternKey,
+                            ),
+                            scale: 0.45,
+                          ),
+                        ),
+                      if (samples.isNotEmpty)
+                        Row(
                           children: List.generate(2, (i) {
                             final asset = samples[i % samples.length];
                             return Expanded(
@@ -628,7 +658,8 @@ class _HomeTemplateCard extends StatelessWidget {
                             );
                           }),
                         )
-                      : Center(
+                      else
+                        Center(
                           child: Container(
                             width: 44,
                             height: 6,
@@ -638,6 +669,8 @@ class _HomeTemplateCard extends StatelessWidget {
                             ),
                           ),
                         ),
+                    ],
+                  ),
                 ),
               ),
             ),

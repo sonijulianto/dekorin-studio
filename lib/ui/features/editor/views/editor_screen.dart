@@ -101,7 +101,7 @@ class _EditorScreenState extends State<EditorScreen>
   void _scheduleAutoSave() {
     final p = widget.viewModel.project;
     final key =
-        '${p.id}|${p.title}|${p.aspectRatio.name}|${p.slideCount}|${p.backgroundColorValue}|${p.backgroundGradientKey}|${p.layers.length}|${p.layers.map((l) => '${l.id}:${l.x.round()}:${l.y.round()}:${l.scale.toStringAsFixed(2)}:${l.rotation.toStringAsFixed(2)}:${l.text}:${l.fontSize}:${l.fontFamily}:${l.textColorValue}:${l.isBold}:${l.isItalic}:${l.textAlign.name}:${l.hasFrame}:${l.frameColorValue}:${l.imagePath}:${l.isLocked}:${l.isHidden}').join(',')}';
+        '${p.id}|${p.title}|${p.aspectRatio.name}|${p.slideCount}|${p.backgroundColorValue}|${p.backgroundGradientKey}|${p.backgroundPatternKey}|${p.layers.length}|${p.layers.map((l) => '${l.id}:${l.x.round()}:${l.y.round()}:${l.scale.toStringAsFixed(2)}:${l.rotation.toStringAsFixed(2)}:${l.text}:${l.fontSize}:${l.fontFamily}:${l.textColorValue}:${l.isBold}:${l.isItalic}:${l.textAlign.name}:${l.hasFrame}:${l.frameColorValue}:${l.imagePath}:${l.isLocked}:${l.isHidden}').join(',')}';
     if (key == _lastSavedSnapshotKey) return;
     _lastSavedSnapshotKey = key;
 

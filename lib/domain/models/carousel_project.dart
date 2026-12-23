@@ -61,6 +61,53 @@ enum StudioBackgroundGradient {
   }
 }
 
+/// Seamless procedural background patterns drawn cleanly on canvas and HD export.
+enum StudioBackgroundPattern {
+  none(keyName: 'none', label: 'Polos', baseColor: 0x00000000),
+  tartanBurgundy(
+    keyName: 'tartan_burgundy',
+    label: 'Tartan',
+    baseColor: 0xFF4A1922,
+  ),
+  ginghamSage(
+    keyName: 'gingham_sage',
+    label: 'Gingham',
+    baseColor: 0xFFE6ECE4,
+  ),
+  paperGrid(
+    keyName: 'paper_grid',
+    label: 'Grid',
+    baseColor: 0xFFF5F1EB,
+  ),
+  linenStripes(
+    keyName: 'linen_stripes',
+    label: 'Stripes',
+    baseColor: 0xFFEFE8DC,
+  ),
+  polkaBlush(
+    keyName: 'polka_blush',
+    label: 'Polka',
+    baseColor: 0xFFF6EAEC,
+  );
+
+  const StudioBackgroundPattern({
+    required this.keyName,
+    required this.label,
+    required this.baseColor,
+  });
+
+  final String keyName;
+  final String label;
+  final int baseColor;
+
+  static StudioBackgroundPattern fromKey(String? key) {
+    return StudioBackgroundPattern.values.firstWhere(
+      (p) => p.keyName == key,
+      orElse: () => StudioBackgroundPattern.none,
+    );
+  }
+}
+
 /// Immutable domain model representing a seamless multi-slide carousel project.
 class CarouselProject {
   const CarouselProject({
@@ -70,6 +117,7 @@ class CarouselProject {
     required this.slideCount,
     required this.backgroundColorValue,
     this.backgroundGradientKey = 'none',
+    this.backgroundPatternKey = 'none',
     this.layers = const [],
   });
 
@@ -85,11 +133,17 @@ class CarouselProject {
   /// Optional gradient preset key matching [StudioBackgroundGradient.keyName].
   final String backgroundGradientKey;
 
+  /// Optional seamless pattern preset key matching [StudioBackgroundPattern.keyName].
+  final String backgroundPatternKey;
+
   /// Ordered bottom-to-top (index 0 is backmost, last is frontmost).
   final List<CanvasLayer> layers;
 
   StudioBackgroundGradient get backgroundGradient =>
       StudioBackgroundGradient.fromKey(backgroundGradientKey);
+
+  StudioBackgroundPattern get backgroundPattern =>
+      StudioBackgroundPattern.fromKey(backgroundPatternKey);
 
   double get totalCanvasWidth => aspectRatio.canvasWidth * slideCount;
   double get totalCanvasHeight => aspectRatio.canvasHeight;
@@ -102,6 +156,7 @@ class CarouselProject {
       'slideCount': slideCount,
       'backgroundColorValue': backgroundColorValue,
       'backgroundGradientKey': backgroundGradientKey,
+      'backgroundPatternKey': backgroundPatternKey,
       'layers': layers.map((layer) => layer.toJson()).toList(),
     };
   }
@@ -129,6 +184,7 @@ class CarouselProject {
       slideCount: slideCount,
       backgroundColorValue: json['backgroundColorValue'] as int? ?? 0xFFF7F4EF,
       backgroundGradientKey: json['backgroundGradientKey'] as String? ?? 'none',
+      backgroundPatternKey: json['backgroundPatternKey'] as String? ?? 'none',
       layers: layers,
     );
   }
@@ -140,6 +196,7 @@ class CarouselProject {
     int? slideCount,
     int? backgroundColorValue,
     String? backgroundGradientKey,
+    String? backgroundPatternKey,
     List<CanvasLayer>? layers,
   }) {
     return CarouselProject(
@@ -150,6 +207,7 @@ class CarouselProject {
       backgroundColorValue: backgroundColorValue ?? this.backgroundColorValue,
       backgroundGradientKey:
           backgroundGradientKey ?? this.backgroundGradientKey,
+      backgroundPatternKey: backgroundPatternKey ?? this.backgroundPatternKey,
       layers: layers ?? this.layers,
     );
   }

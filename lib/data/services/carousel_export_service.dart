@@ -10,6 +10,7 @@ import '../../domain/models/canvas_layer.dart';
 import '../../domain/models/carousel_project.dart';
 import '../../domain/models/studio_decor.dart';
 import '../../domain/models/studio_font.dart';
+import '../../ui/features/editor/widgets/background_pattern_painter.dart';
 import '../../ui/features/editor/widgets/sticker_painter.dart';
 
 /// Progress callback reporting `(completed, total)`.
@@ -60,12 +61,20 @@ class CarouselExportService {
           exportHeight.toDouble(),
         );
         final gradient = project.backgroundGradient;
+        final pattern = project.backgroundPattern;
 
         canvas.clipRect(slideBounds);
         canvas.save();
         canvas.translate(-(slideIndex * exportWidth).toDouble(), 0);
 
-        if (gradient != StudioBackgroundGradient.none) {
+        if (pattern != StudioBackgroundPattern.none) {
+          BackgroundPatternPainter.drawPattern(
+            canvas,
+            fullBounds.size,
+            pattern,
+            scale: exportScale,
+          );
+        } else if (gradient != StudioBackgroundGradient.none) {
           canvas.drawRect(
             fullBounds,
             Paint()

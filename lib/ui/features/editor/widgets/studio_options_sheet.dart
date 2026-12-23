@@ -4,6 +4,7 @@ import '../../../../domain/models/canvas_aspect_ratio.dart';
 import '../../../../domain/models/carousel_project.dart';
 import '../../../core/studio_theme.dart';
 import '../view_models/editor_view_model.dart';
+import 'background_pattern_painter.dart';
 
 /// Bottom sheet housing canvas settings (ratio, slides, background, guides, preview, rename).
 class StudioOptionsSheet extends StatelessWidget {
@@ -282,6 +283,87 @@ class StudioOptionsSheet extends StatelessWidget {
                                               .espressoVelvet
                                   ? StudioTheme.textPrimary
                                   : const Color(0xFF181410),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 14),
+                // Background pattern presets
+                const Text(
+                  'Motif Background',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: StudioTheme.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 36,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: StudioBackgroundPattern.values.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (context, index) {
+                      final pat = StudioBackgroundPattern.values[index];
+                      final isSelected =
+                          project.backgroundPatternKey == pat.keyName;
+                      return InkWell(
+                        onTap: () =>
+                            viewModel.setBackgroundPattern(pat.keyName),
+                        borderRadius: BorderRadius.circular(999),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: Container(
+                            width: 74,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: pat == StudioBackgroundPattern.none
+                                  ? StudioTheme.surfaceBg
+                                  : Color(pat.baseColor),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: isSelected
+                                    ? StudioTheme.accent
+                                    : StudioTheme.border,
+                                width: isSelected ? 2 : 1,
+                              ),
+                            ),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              alignment: Alignment.center,
+                              children: [
+                                if (pat != StudioBackgroundPattern.none)
+                                  CustomPaint(
+                                    painter: BackgroundPatternPainter(
+                                      pattern: pat,
+                                      scale: 0.35,
+                                    ),
+                                  ),
+                                Center(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0x88000000),
+                                      borderRadius: BorderRadius.circular(99),
+                                    ),
+                                    child: Text(
+                                      pat.label,
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),

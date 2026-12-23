@@ -268,26 +268,46 @@ class EditorViewModel extends ChangeNotifier {
 
   void setBackgroundColor(int colorValue) {
     if (_project.backgroundColorValue == colorValue &&
-        _project.backgroundGradientKey == 'none') {
+        _project.backgroundGradientKey == 'none' &&
+        _project.backgroundPatternKey == 'none') {
       return;
     }
     _pushUndoSnapshot();
     _project = _project.copyWith(
       backgroundColorValue: colorValue,
       backgroundGradientKey: 'none',
+      backgroundPatternKey: 'none',
     );
     notifyListeners();
   }
 
   void setBackgroundGradient(String gradientKey) {
-    if (_project.backgroundGradientKey == gradientKey) return;
+    if (_project.backgroundGradientKey == gradientKey &&
+        _project.backgroundPatternKey == 'none') {
+      return;
+    }
     _pushUndoSnapshot();
     final preset = StudioBackgroundGradient.fromKey(gradientKey);
     _project = _project.copyWith(
       backgroundGradientKey: gradientKey,
+      backgroundPatternKey: 'none',
       backgroundColorValue: preset == StudioBackgroundGradient.none
           ? _project.backgroundColorValue
           : preset.startColor,
+    );
+    notifyListeners();
+  }
+
+  void setBackgroundPattern(String patternKey) {
+    if (_project.backgroundPatternKey == patternKey) return;
+    _pushUndoSnapshot();
+    final preset = StudioBackgroundPattern.fromKey(patternKey);
+    _project = _project.copyWith(
+      backgroundPatternKey: patternKey,
+      backgroundGradientKey: 'none',
+      backgroundColorValue: preset == StudioBackgroundPattern.none
+          ? _project.backgroundColorValue
+          : preset.baseColor,
     );
     notifyListeners();
   }
@@ -599,6 +619,7 @@ class EditorViewModel extends ChangeNotifier {
       slideCount: template.slideCount,
       backgroundColorValue: template.backgroundColorValue,
       backgroundGradientKey: template.backgroundGradientKey,
+      backgroundPatternKey: template.backgroundPatternKey,
       layers: freshLayers,
     );
     _activeSlideIndex = 0;

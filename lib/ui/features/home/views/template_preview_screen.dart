@@ -61,6 +61,7 @@ class _TemplatePreviewScreenState extends State<TemplatePreviewScreen> {
       slideCount: _activeTemplate.slideCount,
       backgroundColorValue: _activeTemplate.backgroundColorValue,
       backgroundGradientKey: _activeTemplate.backgroundGradientKey,
+      backgroundPatternKey: _activeTemplate.backgroundPatternKey,
       layers: _activeTemplate.layers,
     );
 

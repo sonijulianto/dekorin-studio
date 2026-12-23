@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/carousel_project.dart';
 import '../../../core/studio_theme.dart';
+import 'background_pattern_painter.dart';
 import 'canvas_photo_layer.dart';
 
 /// Interactive seamless horizontal multi-slide canvas with pan, zoom, photo layers, and guides.
@@ -164,6 +165,18 @@ class SeamlessCanvas extends StatelessWidget {
                         child: ClipRect(
                           child: Stack(
                             children: [
+                              // Optional seamless patterned background (Tartan, Gingham, Grid, etc.)
+                              if (project.backgroundPattern !=
+                                  StudioBackgroundPattern.none)
+                                Positioned.fill(
+                                  child: IgnorePointer(
+                                    child: CustomPaint(
+                                      painter: BackgroundPatternPainter(
+                                        pattern: project.backgroundPattern,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               // Interactive hit targets for selecting slides / deselecting layers
                               Row(
                                 children: List.generate(project.slideCount, (

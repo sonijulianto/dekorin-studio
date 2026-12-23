@@ -39,7 +39,7 @@ void main() {
       // Home & Explore screen
       expect(find.text('Dekorin Studio'), findsOneWidget);
       expect(find.text('Explore'), findsOneWidget);
-      expect(find.text('2026 Recap Polaroid'), findsOneWidget);
+      expect(find.text('Cozy Plaid Polaroid'), findsOneWidget);
       expect(find.text('Buat Baru'), findsOneWidget);
 
       // Navigate into blank editor canvas
