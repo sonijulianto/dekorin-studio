@@ -124,19 +124,22 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Row(
                       children: [
                         Container(
-                          width: 36,
-                          height: 36,
+                          width: 40,
+                          height: 40,
                           decoration: BoxDecoration(
-                            color: StudioTheme.accentSoft,
+                            color: Colors.black,
                             borderRadius: BorderRadius.circular(11),
                             border: Border.all(
-                              color: StudioTheme.accent.withValues(alpha: 0.4),
+                              color: StudioTheme.pillBorder,
+                              width: 0.8,
                             ),
                           ),
-                          child: const Icon(
-                            Icons.view_carousel_rounded,
-                            size: 20,
-                            color: StudioTheme.accent,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Image.asset(
+                              'assets/branding/dekorin_logo.png',
+                              fit: BoxFit.cover,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 11),

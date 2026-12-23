@@ -153,19 +153,20 @@ class _InstagramPreviewScreenState extends State<InstagramPreviewScreen> {
                             child: Row(
                               children: [
                                 Container(
-                                  width: 32,
-                                  height: 32,
-                                  decoration: const BoxDecoration(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
                                     shape: BoxShape.circle,
-                                    color: StudioTheme.accent,
+                                    color: Colors.black,
+                                    border: Border.all(
+                                      color: StudioTheme.pillBorder,
+                                      width: 0.8,
+                                    ),
                                   ),
-                                  child: const Center(
-                                    child: Text(
-                                      'D',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        color: Color(0xFF181410),
-                                      ),
+                                  child: ClipOval(
+                                    child: Image.asset(
+                                      'assets/branding/dekorin_logo.png',
+                                      fit: BoxFit.cover,
                                     ),
                                   ),
                                 ),
