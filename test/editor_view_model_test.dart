@@ -374,5 +374,24 @@ void main() {
         1,
       );
     });
+
+    test('resizes frame, applies aspect ratio preset, and adjusts frame padding', () {
+      final vm = EditorViewModel();
+      final photo = vm.addPhotoLayer(imagePath: '/tmp/resize.jpg');
+
+      vm.resizeLayer(photo.id, width: 220, height: 180);
+      expect(vm.selectedLayer!.width, 220);
+      expect(vm.selectedLayer!.height, 180);
+
+      vm.setLayerAspectRatio(photo.id, 16 / 9);
+      expect(
+        vm.selectedLayer!.width / vm.selectedLayer!.height,
+        closeTo(16 / 9, 0.02),
+      );
+
+      vm.setLayerFramePadding(photo.id, 16.0);
+      expect(vm.selectedLayer!.hasFrame, isTrue);
+      expect(vm.selectedLayer!.framePadding, 16.0);
+    });
   });
 }

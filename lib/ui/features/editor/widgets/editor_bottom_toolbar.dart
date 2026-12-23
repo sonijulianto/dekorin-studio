@@ -27,6 +27,8 @@ class EditorBottomToolbar extends StatelessWidget {
     required this.onPhotoCornerRadiusChanged,
     required this.onLayerOpacityChanged,
     this.onFrameColorChanged,
+    this.onFramePaddingChanged,
+    this.onLayerAspectRatioChanged,
     required this.onEditTextTap,
     required this.onTextFontChanged,
     required this.onTextColorChanged,
@@ -63,6 +65,8 @@ class EditorBottomToolbar extends StatelessWidget {
   final ValueChanged<double> onPhotoCornerRadiusChanged;
   final ValueChanged<double> onLayerOpacityChanged;
   final ValueChanged<int>? onFrameColorChanged;
+  final ValueChanged<double>? onFramePaddingChanged;
+  final ValueChanged<double>? onLayerAspectRatioChanged;
   final VoidCallback onEditTextTap;
   final ValueChanged<String> onTextFontChanged;
   final ValueChanged<int> onTextColorChanged;
@@ -115,6 +119,8 @@ class EditorBottomToolbar extends StatelessWidget {
             onPhotoCornerRadiusChanged: onPhotoCornerRadiusChanged,
             onLayerOpacityChanged: onLayerOpacityChanged,
             onFrameColorChanged: onFrameColorChanged,
+            onFramePaddingChanged: onFramePaddingChanged,
+            onLayerAspectRatioChanged: onLayerAspectRatioChanged,
             onTextFontSizeChanged: onTextFontSizeChanged,
             onToggleBold: onToggleBold,
             onToggleItalic: onToggleItalic,
@@ -349,6 +355,8 @@ class _SelectedLayerBar extends StatelessWidget {
     required this.onPhotoCornerRadiusChanged,
     required this.onLayerOpacityChanged,
     this.onFrameColorChanged,
+    this.onFramePaddingChanged,
+    this.onLayerAspectRatioChanged,
     required this.onTextFontSizeChanged,
     required this.onToggleBold,
     required this.onToggleItalic,
@@ -373,6 +381,8 @@ class _SelectedLayerBar extends StatelessWidget {
   final ValueChanged<double> onPhotoCornerRadiusChanged;
   final ValueChanged<double> onLayerOpacityChanged;
   final ValueChanged<int>? onFrameColorChanged;
+  final ValueChanged<double>? onFramePaddingChanged;
+  final ValueChanged<double>? onLayerAspectRatioChanged;
   final ValueChanged<double> onTextFontSizeChanged;
   final VoidCallback onToggleBold;
   final VoidCallback onToggleItalic;
@@ -637,6 +647,83 @@ class _SelectedLayerBar extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ),
+          if (onFramePaddingChanged != null)
+            Row(
+              children: [
+                const Text(
+                  'Tebal',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: StudioTheme.textSecondary,
+                  ),
+                ),
+                Expanded(
+                  child: SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      trackHeight: 2.5,
+                      thumbShape: const RoundSliderThumbShape(
+                        enabledThumbRadius: 6,
+                      ),
+                    ),
+                    child: Slider(
+                      value: layer.framePadding.clamp(2.0, 28.0),
+                      min: 2,
+                      max: 28,
+                      activeColor: StudioTheme.accent,
+                      onChanged: onFramePaddingChanged,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${layer.framePadding.round()}px',
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    color: StudioTheme.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+        ],
+        if (layer.isPhoto && onLayerAspectRatioChanged != null) ...[
+          const SizedBox(height: 4),
+          SizedBox(
+            height: 26,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: const [
+                ('1:1', 1.0),
+                ('4:5', 4 / 5),
+                ('3:4', 3 / 4),
+                ('4:3', 4 / 3),
+                ('16:9', 16 / 9),
+              ].map((entry) {
+                return Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: InkWell(
+                    onTap: () => onLayerAspectRatioChanged!(entry.$2),
+                    borderRadius: BorderRadius.circular(7),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: StudioTheme.surfaceBg,
+                        borderRadius: BorderRadius.circular(7),
+                        border: Border.all(color: StudioTheme.border),
+                      ),
+                      child: Text(
+                        entry.$1,
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: StudioTheme.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
             ),
           ),
         ],

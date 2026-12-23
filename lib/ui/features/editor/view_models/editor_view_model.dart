@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
@@ -637,6 +639,73 @@ class EditorViewModel extends ChangeNotifier {
     updated[index] = current.copyWith(imagePath: imagePath);
     _project = _project.copyWith(layers: updated);
     _selectedLayerId = id;
+    notifyListeners();
+  }
+
+  /// Updates explicit logical width/height of a layer (clamped to sensible studio bounds).
+  void resizeLayer(
+    String id, {
+    double? width,
+    double? height,
+    double? scale,
+    bool recordUndo = true,
+  }) {
+    final index = _project.layers.indexWhere((l) => l.id == id);
+    if (index == -1) return;
+
+    if (recordUndo) _pushUndoSnapshot();
+    final current = _project.layers[index];
+    final nextWidth = width?.clamp(36.0, _project.totalCanvasWidth * 1.5);
+    final nextHeight = height?.clamp(24.0, _project.totalCanvasHeight * 1.5);
+    final nextScale = scale?.clamp(CanvasLayer.minScale, CanvasLayer.maxScale);
+
+    final updated = List<CanvasLayer>.from(_project.layers);
+    updated[index] = current.copyWith(
+      width: nextWidth,
+      height: nextHeight,
+      scale: nextScale,
+    );
+    _project = _project.copyWith(layers: updated);
+    notifyListeners();
+  }
+
+  /// Reshapes a photo frame's aspect ratio while preserving its center and visual area.
+  void setLayerAspectRatio(String id, double targetRatio) {
+    final index = _project.layers.indexWhere((l) => l.id == id);
+    if (index == -1) return;
+    if (!targetRatio.isFinite || targetRatio <= 0) return;
+
+    _pushUndoSnapshot();
+    final current = _project.layers[index];
+    final area = current.width * current.height;
+    final newWidth = math.sqrt(area * targetRatio).clamp(48.0, 560.0);
+    final newHeight = (newWidth / targetRatio).clamp(48.0, 560.0);
+
+    final updated = List<CanvasLayer>.from(_project.layers);
+    updated[index] = current.copyWith(width: newWidth, height: newHeight);
+    _project = _project.copyWith(layers: updated);
+    notifyListeners();
+  }
+
+  /// Updates Polaroid frame border padding thickness.
+  void setLayerFramePadding(
+    String id,
+    double padding, {
+    bool recordUndo = false,
+  }) {
+    final index = _project.layers.indexWhere((l) => l.id == id);
+    if (index == -1) return;
+
+    if (recordUndo) _pushUndoSnapshot();
+    final current = _project.layers[index];
+    if (!current.isPhoto) return;
+
+    final updated = List<CanvasLayer>.from(_project.layers);
+    updated[index] = current.copyWith(
+      hasFrame: true,
+      framePadding: padding.clamp(2.0, 28.0),
+    );
+    _project = _project.copyWith(layers: updated);
     notifyListeners();
   }
 

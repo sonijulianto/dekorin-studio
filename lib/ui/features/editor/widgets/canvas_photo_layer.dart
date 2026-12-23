@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -18,6 +19,7 @@ class CanvasPhotoLayer extends StatefulWidget {
     required this.onSelect,
     required this.onInteractionChanged,
     required this.onTransformChanged,
+    this.onResizeChanged,
     this.onPlaceholderTap,
   });
 
@@ -27,6 +29,8 @@ class CanvasPhotoLayer extends StatefulWidget {
   final VoidCallback onSelect;
   final ValueChanged<bool> onInteractionChanged;
   final VoidCallback? onPlaceholderTap;
+  final void Function({required double width, required double height})?
+  onResizeChanged;
   final void Function({
     required double x,
     required double y,
@@ -75,6 +79,26 @@ class _CanvasPhotoLayerState extends State<CanvasPhotoLayer> {
 
   void _handleScaleEnd(ScaleEndDetails details) {
     widget.onInteractionChanged(false);
+  }
+
+  void _handleCornerDragUpdate(Alignment alignment, DragUpdateDetails details) {
+    final safeZoom = widget.canvasZoomScale > 0.05 ? widget.canvasZoomScale : 1.0;
+    final cosA = math.cos(-widget.layer.rotation);
+    final sinA = math.sin(-widget.layer.rotation);
+    final dxGlobal = details.delta.dx / safeZoom;
+    final dyGlobal = details.delta.dy / safeZoom;
+
+    // Rotate drag delta into the layer's local unrotated axes.
+    final localDx = (dxGlobal * cosA - dyGlobal * sinA) / widget.layer.scale;
+    final localDy = (dxGlobal * sinA + dyGlobal * cosA) / widget.layer.scale;
+
+    final deltaW = alignment.x > 0 ? localDx * 2 : -localDx * 2;
+    final deltaH = alignment.y > 0 ? localDy * 2 : -localDy * 2;
+
+    final nextWidth = (widget.layer.width + deltaW).clamp(36.0, 800.0);
+    final nextHeight = (widget.layer.height + deltaH).clamp(24.0, 800.0);
+
+    widget.onResizeChanged?.call(width: nextWidth, height: nextHeight);
   }
 
   @override
@@ -132,18 +156,34 @@ class _CanvasPhotoLayerState extends State<CanvasPhotoLayer> {
                     _SelectionCornerHandle(
                       alignment: Alignment.topLeft,
                       scale: layer.scale,
+                      onDragStart: () => widget.onInteractionChanged(true),
+                      onDragUpdate: (d) =>
+                          _handleCornerDragUpdate(Alignment.topLeft, d),
+                      onDragEnd: () => widget.onInteractionChanged(false),
                     ),
                     _SelectionCornerHandle(
                       alignment: Alignment.topRight,
                       scale: layer.scale,
+                      onDragStart: () => widget.onInteractionChanged(true),
+                      onDragUpdate: (d) =>
+                          _handleCornerDragUpdate(Alignment.topRight, d),
+                      onDragEnd: () => widget.onInteractionChanged(false),
                     ),
                     _SelectionCornerHandle(
                       alignment: Alignment.bottomLeft,
                       scale: layer.scale,
+                      onDragStart: () => widget.onInteractionChanged(true),
+                      onDragUpdate: (d) =>
+                          _handleCornerDragUpdate(Alignment.bottomLeft, d),
+                      onDragEnd: () => widget.onInteractionChanged(false),
                     ),
                     _SelectionCornerHandle(
                       alignment: Alignment.bottomRight,
                       scale: layer.scale,
+                      onDragStart: () => widget.onInteractionChanged(true),
+                      onDragUpdate: (d) =>
+                          _handleCornerDragUpdate(Alignment.bottomRight, d),
+                      onDragEnd: () => widget.onInteractionChanged(false),
                     ),
                   ],
                 ],
@@ -296,31 +336,49 @@ class _SelectionCornerHandle extends StatelessWidget {
   const _SelectionCornerHandle({
     required this.alignment,
     required this.scale,
+    required this.onDragStart,
+    required this.onDragUpdate,
+    required this.onDragEnd,
   });
 
   final Alignment alignment;
   final double scale;
+  final VoidCallback onDragStart;
+  final ValueChanged<DragUpdateDetails> onDragUpdate;
+  final VoidCallback onDragEnd;
 
   @override
   Widget build(BuildContext context) {
-    final size = 10 / scale.clamp(0.4, 3.0);
-    final offset = -size / 2;
+    final safeScale = scale.clamp(0.4, 3.0);
+    final hitSize = 30 / safeScale;
+    final visualSize = 12 / safeScale;
+    final offset = -hitSize / 2;
 
     return Positioned(
       left: alignment.x < 0 ? offset : null,
       right: alignment.x > 0 ? offset : null,
       top: alignment.y < 0 ? offset : null,
       bottom: alignment.y > 0 ? offset : null,
-      child: IgnorePointer(
-        child: Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            color: StudioTheme.accent,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: const Color(0xFF181410),
-              width: 1.4 / scale.clamp(0.4, 3.0),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanStart: (_) => onDragStart(),
+        onPanUpdate: onDragUpdate,
+        onPanEnd: (_) => onDragEnd(),
+        child: SizedBox(
+          width: hitSize,
+          height: hitSize,
+          child: Center(
+            child: Container(
+              width: visualSize,
+              height: visualSize,
+              decoration: BoxDecoration(
+                color: StudioTheme.accent,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: const Color(0xFF181410),
+                  width: 1.6 / safeScale,
+                ),
+              ),
             ),
           ),
         ),

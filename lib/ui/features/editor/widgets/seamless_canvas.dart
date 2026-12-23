@@ -20,6 +20,7 @@ class SeamlessCanvas extends StatelessWidget {
     required this.onLayerSelected,
     required this.onLayerInteractionChanged,
     required this.onLayerTransformChanged,
+    this.onLayerResizeChanged,
     this.onPlaceholderTap,
     this.activeSnapX,
     this.activeSnapY,
@@ -42,6 +43,8 @@ class SeamlessCanvas extends StatelessWidget {
   final ValueChanged<String?> onLayerSelected;
   final ValueChanged<bool> onLayerInteractionChanged;
   final ValueChanged<String>? onPlaceholderTap;
+  final void Function(String id, {required double width, required double height})?
+  onLayerResizeChanged;
   final void Function(
     String id, {
     required double x,
@@ -238,6 +241,17 @@ class SeamlessCanvas extends StatelessWidget {
                                             scale: scale,
                                             rotation: rotation,
                                           ),
+                                      onResizeChanged:
+                                          onLayerResizeChanged != null
+                                          ? ({
+                                              required width,
+                                              required height,
+                                            }) => onLayerResizeChanged!(
+                                              layer.id,
+                                              width: width,
+                                              height: height,
+                                            )
+                                          : null,
                                     ),
                                   ),
                               // Slide boundary guide lines rendered above layers

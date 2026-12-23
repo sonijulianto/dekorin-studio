@@ -550,6 +550,14 @@ class _EditorScreenState extends State<EditorScreen>
                             rotation: rotation,
                             enableSnap: true,
                           ),
+                      onLayerResizeChanged:
+                          (id, {required width, required height}) =>
+                              widget.viewModel.resizeLayer(
+                                id,
+                                width: width,
+                                height: height,
+                                recordUndo: false,
+                              ),
                     );
                   },
                 ),
@@ -625,6 +633,22 @@ class _EditorScreenState extends State<EditorScreen>
                         widget.viewModel.setLayerFrameColor(
                           selectedLayer.id,
                           colorVal,
+                        );
+                      }
+                    },
+                    onFramePaddingChanged: (padding) {
+                      if (selectedLayer != null) {
+                        widget.viewModel.setLayerFramePadding(
+                          selectedLayer.id,
+                          padding,
+                        );
+                      }
+                    },
+                    onLayerAspectRatioChanged: (ratio) {
+                      if (selectedLayer != null) {
+                        widget.viewModel.setLayerAspectRatio(
+                          selectedLayer.id,
+                          ratio,
                         );
                       }
                     },
