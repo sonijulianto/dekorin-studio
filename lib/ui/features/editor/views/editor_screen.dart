@@ -16,6 +16,7 @@ import '../widgets/seamless_canvas.dart';
 import '../widgets/sticker_picker_sheet.dart';
 import '../widgets/studio_options_sheet.dart';
 import '../widgets/template_picker_sheet.dart';
+import '../../home/views/template_preview_screen.dart';
 import 'instagram_preview_screen.dart';
 
 /// Main studio editor screen hosting the seamless multi-slide carousel canvas.
@@ -25,11 +26,15 @@ class EditorScreen extends StatefulWidget {
     required this.viewModel,
     this.imagePickerService,
     this.exportService,
+    this.promptMultiPhotoLimit,
   });
 
   final EditorViewModel viewModel;
   final ImagePickerService? imagePickerService;
   final CarouselExportService? exportService;
+
+  /// When set (e.g. launching from "Gunakan Template"), opens the multi-photo picker automatically.
+  final int? promptMultiPhotoLimit;
 
   @override
   State<EditorScreen> createState() => _EditorScreenState();
@@ -59,6 +64,29 @@ class _EditorScreenState extends State<EditorScreen>
       duration: const Duration(milliseconds: 260),
     )..addListener(_onResetAnimationTick);
     widget.viewModel.addListener(_scheduleAutoSave);
+    final autoLimit = widget.promptMultiPhotoLimit;
+    if (autoLimit != null && autoLimit > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _promptMultiPhotoSelection(autoLimit);
+      });
+    }
+  }
+
+  Future<void> _promptMultiPhotoSelection(int limit) async {
+    try {
+      final paths = await _imagePickerService.pickMultiFromGallery(
+        limit: limit,
+      );
+      if (paths.isEmpty || !mounted) return;
+      widget.viewModel.fillPlaceholders(paths);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gagal membuka galeri foto. Periksa izin aplikasi.'),
+        ),
+      );
+    }
   }
 
   @override
@@ -295,10 +323,27 @@ class _EditorScreenState extends State<EditorScreen>
       isScrollControlled: true,
       builder: (_) => TemplatePickerSheet(
         onTemplateSelected: (template) {
-          widget.viewModel.applyTemplate(template);
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _fitCanvasToViewport(animate: true);
-          });
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => TemplatePreviewScreen(
+                template: template,
+                exportService: _exportService,
+                onUseTemplate: (chosen) {
+                  widget.viewModel.applyTemplate(
+                    chosen,
+                    emptyPhotoSlots: true,
+                  );
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted) return;
+                    _fitCanvasToViewport(animate: true);
+                    if (chosen.photoCount > 0) {
+                      _promptMultiPhotoSelection(chosen.photoCount);
+                    }
+                  });
+                },
+              ),
+            ),
+          );
         },
       ),
     );

@@ -7,6 +7,7 @@ import '../../../../domain/models/carousel_template.dart';
 import '../../../core/studio_theme.dart';
 import '../../editor/view_models/editor_view_model.dart';
 import '../../editor/views/editor_screen.dart';
+import 'template_preview_screen.dart';
 
 /// SCRL-style Home & Explore Templates gallery hosting templates and saved drafts.
 class HomeScreen extends StatefulWidget {
@@ -60,13 +61,16 @@ class _HomeScreenState extends State<HomeScreen> {
       projectRepository: widget.projectRepository,
     );
     if (templateToApply != null) {
-      viewModel.applyTemplate(templateToApply);
+      viewModel.applyTemplate(templateToApply, emptyPhotoSlots: true);
       viewModel.renameProject(templateToApply.name);
     }
 
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => EditorScreen(viewModel: viewModel),
+        builder: (_) => EditorScreen(
+          viewModel: viewModel,
+          promptMultiPhotoLimit: templateToApply?.photoCount,
+        ),
       ),
     );
     await viewModel.saveCurrentDraft();
@@ -75,14 +79,24 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openTemplate(CarouselTemplate template) async {
-    final project = CarouselProject(
-      id: 'draft-${DateTime.now().millisecondsSinceEpoch}',
-      title: template.name,
-      aspectRatio: template.aspectRatio,
-      slideCount: template.slideCount,
-      backgroundColorValue: template.backgroundColorValue,
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TemplatePreviewScreen(
+          template: template,
+          onUseTemplate: (chosen) {
+            final project = CarouselProject(
+              id: 'draft-${DateTime.now().millisecondsSinceEpoch}',
+              title: chosen.name,
+              aspectRatio: chosen.aspectRatio,
+              slideCount: chosen.slideCount,
+              backgroundColorValue: chosen.backgroundColorValue,
+              backgroundGradientKey: chosen.backgroundGradientKey,
+            );
+            _openEditorWithProject(project, templateToApply: chosen);
+          },
+        ),
+      ),
     );
-    await _openEditorWithProject(project, templateToApply: template);
   }
 
   Future<void> _createBlankProject() async {

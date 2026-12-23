@@ -29,6 +29,18 @@ class ImagePickerService {
     return PickedPhoto(path: file.path, aspectRatio: ratio);
   }
 
+  /// Opens the gallery multi-picker to select multiple photos at once (up to [limit]).
+  Future<List<String>> pickMultiFromGallery({int? limit}) async {
+    final files = await _picker.pickMultiImage(
+      imageQuality: 95,
+      limit: limit != null && limit >= 2 ? limit : null,
+    );
+    if (limit != null && files.length > limit) {
+      return files.take(limit).map((f) => f.path).toList();
+    }
+    return files.map((f) => f.path).toList();
+  }
+
   Future<double> _readAspectRatio(String path) async {
     try {
       final bytes = await File(path).readAsBytes();

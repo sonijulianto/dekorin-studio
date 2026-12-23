@@ -351,5 +351,28 @@ void main() {
       expect(vm.layers.length, 1);
       expect(vm.layers.first.x, closeTo(photo.x, 0.01));
     });
+
+    test('applies template as empty placeholders and fills them sequentially', () {
+      final vm = EditorViewModel();
+      final template = CarouselTemplate.presets.firstWhere(
+        (t) => t.id == 'coffee-diary',
+      );
+
+      vm.applyTemplate(template, emptyPhotoSlots: true);
+      final placeholders = vm.layers.where((l) => l.isPlaceholder).toList();
+      expect(placeholders.length, template.photoCount);
+
+      vm.fillPlaceholders(['/tmp/1.jpg', '/tmp/2.jpg']);
+      final remaining = vm.layers.where((l) => l.isPlaceholder).toList();
+      expect(remaining.length, template.photoCount - 2);
+      expect(
+        vm.layers.where((l) => l.imagePath == '/tmp/1.jpg').length,
+        1,
+      );
+      expect(
+        vm.layers.where((l) => l.imagePath == '/tmp/2.jpg').length,
+        1,
+      );
+    });
   });
 }

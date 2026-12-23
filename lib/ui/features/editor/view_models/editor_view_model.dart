@@ -578,11 +578,18 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   /// Applies a preset [CarouselTemplate] to the active project.
-  void applyTemplate(CarouselTemplate template) {
+  /// When [emptyPhotoSlots] is true, photo layers start as empty `+` placeholders.
+  void applyTemplate(
+    CarouselTemplate template, {
+    bool emptyPhotoSlots = false,
+  }) {
     _pushUndoSnapshot();
     final freshLayers = template.layers.map((layer) {
       final num = _nextLayerNumber++;
-      return layer.copyWith(id: 'layer-$num');
+      return layer.copyWith(
+        id: 'layer-$num',
+        imagePath: emptyPhotoSlots && layer.isPhoto ? '' : layer.imagePath,
+      );
     }).toList();
 
     _project = _project.copyWith(
@@ -595,6 +602,25 @@ class EditorViewModel extends ChangeNotifier {
     _activeSlideIndex = 0;
     _selectedLayerId = null;
     _isLayerInteracting = false;
+    notifyListeners();
+  }
+
+  /// Fills empty placeholder photo slots sequentially with [imagePaths].
+  void fillPlaceholders(List<String> imagePaths) {
+    if (imagePaths.isEmpty) return;
+
+    _pushUndoSnapshot();
+    final updated = List<CanvasLayer>.from(_project.layers);
+    int pathIndex = 0;
+
+    for (int i = 0; i < updated.length && pathIndex < imagePaths.length; i++) {
+      final layer = updated[i];
+      if (layer.isPlaceholder) {
+        updated[i] = layer.copyWith(imagePath: imagePaths[pathIndex++]);
+      }
+    }
+
+    _project = _project.copyWith(layers: updated);
     notifyListeners();
   }
 
