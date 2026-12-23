@@ -88,63 +88,66 @@ class _CanvasPhotoLayerState extends State<CanvasPhotoLayer> {
       top: top,
       width: layer.width,
       height: layer.height,
-      child: Transform.rotate(
-        angle: layer.rotation,
-        child: Transform.scale(
-          scale: layer.scale,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: layer.isPlaceholder && widget.onPlaceholderTap != null
-                ? widget.onPlaceholderTap
-                : widget.onSelect,
-            onScaleStart: _handleScaleStart,
-            onScaleUpdate: _handleScaleUpdate,
-            onScaleEnd: _handleScaleEnd,
-            child: Stack(
-              clipBehavior: Clip.none,
-              fit: StackFit.expand,
-              children: [
-                Opacity(
-                  opacity: layer.opacity,
-                  child: layer.isText
-                      ? _TextLayerContent(layer: layer)
-                      : layer.isSticker
-                      ? CustomPaint(
-                          painter: StickerPainter(
-                            sticker: StudioSticker.fromKey(layer.stickerKey),
+      child: IgnorePointer(
+        ignoring: layer.isLocked,
+        child: Transform.rotate(
+          angle: layer.rotation,
+          child: Transform.scale(
+            scale: layer.scale,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: layer.isPlaceholder && widget.onPlaceholderTap != null
+                  ? widget.onPlaceholderTap
+                  : widget.onSelect,
+              onScaleStart: _handleScaleStart,
+              onScaleUpdate: _handleScaleUpdate,
+              onScaleEnd: _handleScaleEnd,
+              child: Stack(
+                clipBehavior: Clip.none,
+                fit: StackFit.expand,
+                children: [
+                  Opacity(
+                    opacity: layer.opacity,
+                    child: layer.isText
+                        ? _TextLayerContent(layer: layer)
+                        : layer.isSticker
+                        ? CustomPaint(
+                            painter: StickerPainter(
+                              sticker: StudioSticker.fromKey(layer.stickerKey),
+                            ),
+                          )
+                        : _PhotoLayerContent(layer: layer),
+                  ),
+                  if (widget.isSelected) ...[
+                    IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: StudioTheme.accent,
+                            width: 2 / layer.scale.clamp(0.4, 3.0),
                           ),
-                        )
-                      : _PhotoLayerContent(layer: layer),
-                ),
-                if (widget.isSelected) ...[
-                  IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: StudioTheme.accent,
-                          width: 2 / layer.scale.clamp(0.4, 3.0),
                         ),
                       ),
                     ),
-                  ),
-                  _SelectionCornerHandle(
-                    alignment: Alignment.topLeft,
-                    scale: layer.scale,
-                  ),
-                  _SelectionCornerHandle(
-                    alignment: Alignment.topRight,
-                    scale: layer.scale,
-                  ),
-                  _SelectionCornerHandle(
-                    alignment: Alignment.bottomLeft,
-                    scale: layer.scale,
-                  ),
-                  _SelectionCornerHandle(
-                    alignment: Alignment.bottomRight,
-                    scale: layer.scale,
-                  ),
+                    _SelectionCornerHandle(
+                      alignment: Alignment.topLeft,
+                      scale: layer.scale,
+                    ),
+                    _SelectionCornerHandle(
+                      alignment: Alignment.topRight,
+                      scale: layer.scale,
+                    ),
+                    _SelectionCornerHandle(
+                      alignment: Alignment.bottomLeft,
+                      scale: layer.scale,
+                    ),
+                    _SelectionCornerHandle(
+                      alignment: Alignment.bottomRight,
+                      scale: layer.scale,
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

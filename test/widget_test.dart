@@ -1,7 +1,11 @@
 import 'package:dekorin_studio/data/repositories/project_repository.dart';
 import 'package:dekorin_studio/domain/models/carousel_project.dart';
+import 'package:dekorin_studio/domain/models/studio_decor.dart';
 import 'package:dekorin_studio/main.dart';
+import 'package:dekorin_studio/ui/features/editor/view_models/editor_view_model.dart';
+import 'package:dekorin_studio/ui/features/editor/views/editor_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 class _InMemoryProjectRepository extends ProjectRepository {
   final List<CarouselProject> _items = [];
@@ -52,6 +56,27 @@ void main() {
       expect(find.byTooltip('Template'), findsOneWidget);
       expect(find.byTooltip('Tambah slide'), findsOneWidget);
       expect(find.text('Slide 1'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'SeamlessCanvas renders photo, text, sticker, and locked layers without ParentDataWidget error',
+    (WidgetTester tester) async {
+      final vm = EditorViewModel();
+      final photo = vm.addPhotoLayer(
+        imagePath: 'asset:assets/samples/beach.jpg',
+      );
+      vm.addStickerLayer(StudioSticker.tapeGold);
+      vm.addTextLayer(text: 'Hello Canvas');
+      vm.toggleLayerLocked(photo.id);
+
+      await tester.pumpWidget(
+        MaterialApp(home: EditorScreen(viewModel: vm)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Hello Canvas'), findsOneWidget);
     },
   );
 }

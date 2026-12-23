@@ -212,37 +212,32 @@ class SeamlessCanvas extends StatelessWidget {
                               ...project.layers
                                   .where((layer) => !layer.isHidden)
                                   .map(
-                                    (layer) => IgnorePointer(
-                                      ignoring: layer.isLocked,
-                                      child: CanvasPhotoLayer(
-                                        key: ValueKey(layer.id),
-                                        layer: layer,
-                                        isSelected:
-                                            layer.id == selectedLayerId &&
-                                            !layer.isLocked,
-                                        canvasZoomScale: canvasZoomScale,
-                                        onSelect: () =>
-                                            onLayerSelected(layer.id),
-                                        onInteractionChanged:
-                                            onLayerInteractionChanged,
-                                        onPlaceholderTap:
-                                            onPlaceholderTap != null
-                                            ? () => onPlaceholderTap!(layer.id)
-                                            : null,
-                                        onTransformChanged:
-                                            ({
-                                              required x,
-                                              required y,
-                                              required scale,
-                                              required rotation,
-                                            }) => onLayerTransformChanged(
-                                              layer.id,
-                                              x: x,
-                                              y: y,
-                                              scale: scale,
-                                              rotation: rotation,
-                                            ),
-                                      ),
+                                    (layer) => CanvasPhotoLayer(
+                                      key: ValueKey(layer.id),
+                                      layer: layer,
+                                      isSelected:
+                                          layer.id == selectedLayerId &&
+                                          !layer.isLocked,
+                                      canvasZoomScale: canvasZoomScale,
+                                      onSelect: () => onLayerSelected(layer.id),
+                                      onInteractionChanged:
+                                          onLayerInteractionChanged,
+                                      onPlaceholderTap: onPlaceholderTap != null
+                                          ? () => onPlaceholderTap!(layer.id)
+                                          : null,
+                                      onTransformChanged:
+                                          ({
+                                            required x,
+                                            required y,
+                                            required scale,
+                                            required rotation,
+                                          }) => onLayerTransformChanged(
+                                            layer.id,
+                                            x: x,
+                                            y: y,
+                                            scale: scale,
+                                            rotation: rotation,
+                                          ),
                                     ),
                                   ),
                               // Slide boundary guide lines rendered above layers
